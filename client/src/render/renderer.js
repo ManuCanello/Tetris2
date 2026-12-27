@@ -69,8 +69,10 @@ export class BoardView {
 
     if (overlay.goalY != null) this._line(overlay.goalY, '#f8b800', overlay.goalLabel);
     if (overlay.countdown != null && overlay.goalY != null) this._countdown(overlay.countdown, overlay.goalY);
+    if (overlay.limitY != null) this._line(overlay.limitY, '#d82800', overlay.limitLabel);
 
-    this._platform(snap.platformWidth);
+    // Puzzle raises the terrain: draw the pillar from its current top (0 otherwise).
+    this._platform(snap.platformWidth, snap.platformTop ?? 0);
     for (const e of snap.extras || []) this._extra(e);
     for (const p of snap.pieces) this._piece(p);
     for (const p of snap.pieces) this._pieceFx(p);
@@ -103,12 +105,12 @@ export class BoardView {
     drawText(this.ctx, text, x, y, blink ? '#fcfcfc' : '#f8b800', scale);
   }
 
-  _platform(width) {
+  _platform(width, platformTop = 0) {
     const g = this.ctx;
     // Blue frame pedestal like the NES centre pillar, down to the bottom edge.
     const ft = frame();
     const left = Math.round(this.sx(-width / 2));
-    const top = Math.round(this.sy(0));
+    const top = Math.round(this.sy(platformTop));
     for (let y = top; y < this.H; y += PPB) {
       for (let i = 0; i < width; i++) g.drawImage(ft, left + i * PPB, y);
     }

@@ -31,6 +31,7 @@ export class Match {
     seed = 1,
     players = [{ id: 'me', name: 'You', type: 'local' }],
     goalHeight = 20,
+    limitHeight = 10,
     online = false,
   } = {}) {
     this.online = !!online;
@@ -39,6 +40,8 @@ export class Match {
     this.mode = mode;
     this.seed = seed;
     this.goalHeight = goalHeight;
+    // Puzzle: fixed world y of the limit line (above the initial platform top, 0).
+    this.limitY = limitHeight;
     this.elapsed = 0;
     this.over = false;
     this.listeners = {};
@@ -56,6 +59,8 @@ export class Match {
         outTime: null,
         goalTimer: 0,
         landedCount: 0,
+        score: 0, // Puzzle: landed - lost pieces
+        finalScore: null,
         offer: null,
         magicDelay: null,
         resultSent: false,
@@ -113,6 +118,7 @@ export class Match {
       if (p.status !== 'playing') continue;
       // Survival has no height limit: only lost blocks (lives) matter.
       if (this.mode === 'race') this._raceRules(p, dt);
+      else if (this.mode === 'puzzle') this._puzzleRules(p);
     }
     if (this.online) this._onlineSync();
     else this._checkEnd();
@@ -123,6 +129,7 @@ export class Match {
   _onLanded(p) {
     if (this.over || p.status !== 'playing') return;
     p.landedCount++;
+    if (this.mode === 'puzzle') p.score++;
     if (p.landedCount % MAGIC_EVERY === 0 && !p.offer) this.grantOffer(p);
   }
 
@@ -142,9 +149,12 @@ export class Match {
   }
 
   // [light, dark]; solo (no rival playing): two distinct light spells.
+  // Puzzle offers a single Ivy card (S23.6); Race never offers Extra Life (S25).
   _rollOffer(p) {
-    const light = this._pick(LIGHT);
-    if (!this._rivals(p).length) return [light, this._pick(LIGHT.filter((s) => s !== light))];
+    if (this.mode === 'puzzle') return ['ivy'];
+    const lights = this.mode === 'race' ? LIGHT.filter((s) => s !== 'extraLife') : LIGHT;
+    const light = this._pick(lights);
+    if (!this._rivals(p).length) return [light, this._pick(lights.filter((s) => s !== light))];
     const r = this.rand();
     let dark;
     if (r < SUPER_DUPER_CHANCE) dark = 'superDuper';
@@ -222,6 +232,7 @@ export class Match {
   applyIncomingSpell(spell, fromName) {
     const me = this.local;
     if (!me?.board || this.over || me.status !== 'playing' || !isDark(spell)) return false;
+    if (this.mode === 'puzzle') return false; // no dark magic in Puzzle
     castSpell(me.board, spell, { rand: this.rand });
     me.snapshot = me.board.snapshot();
     this.toast(t('spellCastOnYou', { name: fromName, spell: t(`spell_${spell}`) }), 'bad', me.id);
@@ -235,10 +246,12 @@ export class Match {
     if (!me?.board) return;
     if (!me.resultSent && me.status !== 'playing') {
       me.resultSent = true;
-      this.emit('localResult', {
+      const result = {
         status: me.status,
         time: me.status === 'finished' ? me.finishTime : me.outTime,
-      });
+      };
+      if (this.mode === 'puzzle') result.score = me.finalScore ?? me.score;
+      this.emit('localResult', result);
     }
     if (this.lastStateAt == null || this.elapsed - this.lastStateAt >= STATE_INTERVAL - 1e-9) {
       this.lastStateAt = this.elapsed;
@@ -280,8 +293,28 @@ export class Match {
     }
   }
 
+  // Puzzle: the turn ends as soon as a placed piece touches the limit (S23.2).
+  _puzzleRules(p) {
+    if (p.board.getTowerHeight() < this.limitY - 1e-9) return;
+    p.status = 'finished';
+    p.finishTime = this.elapsed;
+    p.finalScore = p.score;
+    p.offer = null; // a finished turn can no longer cast
+    p.magicDelay = null;
+    p.board.frozen = true;
+    if (p.board.active) p.board.removePiece(p.board.active, 'removed');
+    p.snapshot = p.board.snapshot();
+    this.toast(`${t('finished')} — ${t('pieces')} ${p.finalScore}`, 'good', p.id);
+  }
+
   _onLost(p) {
     if (this.over || p.status !== 'playing') return;
+    if (this.mode === 'puzzle') {
+      // A lost piece costs a point and raises that player's terrain (S23.3, S23.5).
+      p.score--;
+      p.board?.raisePlatform(1);
+      return;
+    }
     if (this.mode === 'survival') {
       this.toast(t('lifeLost'), 'bad', p.id);
       this._loseLife(p);
@@ -309,6 +342,10 @@ export class Match {
       if (finished.length) this._end();
       return;
     }
+    if (this.mode === 'puzzle') {
+      if (this.players.every((p) => p.status !== 'playing')) this._end();
+      return;
+    }
     const playing = this.players.filter((p) => p.status === 'playing');
     if (this.players.length === 1 ? playing.length === 0 : playing.length <= 1) this._end();
   }
@@ -322,6 +359,10 @@ export class Match {
         if (fa !== fb) return fa - fb;
         return this.heightOf(b) - this.heightOf(a);
       });
+    }
+    if (this.mode === 'puzzle') {
+      const score = (p) => p.finalScore ?? p.score ?? 0;
+      return list.sort((a, b) => score(b) - score(a) || (a.finishTime ?? Infinity) - (b.finishTime ?? Infinity));
     }
     const survivedFor = (p) => (p.status === 'out' ? p.outTime ?? 0 : Infinity);
     return list.sort((a, b) => survivedFor(b) - survivedFor(a) || this.heightOf(b) - this.heightOf(a));
@@ -347,6 +388,7 @@ export class Match {
   }
 
   _info(p) {
+    if (this.mode === 'puzzle') return `${t('pieces')} ${p.finalScore ?? p.score ?? 0}`;
     if (this.mode === 'race') {
       return p.status === 'finished' ? `${t('finished')} ${fmtTime(p.finishTime)}` : `${this.heightOf(p).toFixed(1)}`;
     }
@@ -376,6 +418,10 @@ export class Match {
       // Seconds the tower still has to hold above the goal (3, 2, 1), or null.
       const holding = player?.board && player.status === 'playing' && player.height >= this.goalHeight;
       o.countdown = holding ? Math.max(1, Math.ceil(GOAL_HOLD - player.goalTimer - 1e-9)) : null;
+    }
+    if (this.mode === 'puzzle') {
+      o.limitY = this.limitY;
+      o.limitLabel = t('limit');
     }
     // Snapshot fx works for local, bot and remote boards alike.
     const fx = player?.snapshot?.fx;

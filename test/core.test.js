@@ -216,4 +216,49 @@ describe('no overlapping pieces (S18)', () => {
       expect({ seed, worst }).toEqual({ seed, worst: [] });
     }
   }, 60000);
+
+  it('raising the terrain (Puzzle) lifts placed pieces on top without overlap or penetration', async () => {
+    const board = new Board({ seed: 2, platformWidth: 8 });
+    expect(board.platformTop).toBe(0);
+    expect(board.snapshot().platformTop).toBe(0);
+    board.step(DT);
+    let placed = 0;
+    board.on('landed', () => placed++);
+    const lost = [];
+    board.on('lost', (p) => lost.push(p));
+    runUntil(board, () => placed >= 3, 60);
+    board.frozen = true;
+    if (board.active) board.removePiece(board.active, 'removed');
+    settle(board, 2);
+    const before = board.placedOrder.map((p) => p.body.getPosition().y);
+    const h0 = board.getTowerHeight();
+    expect(board.placedOrder.length).toBeGreaterThan(0);
+    lost.length = 0; // only pieces lost because of the raise count
+    board.raisePlatform(1);
+    settle(board, 0.2);
+    expect(board.platformTop).toBeGreaterThan(0.05);
+    expect(board.platformTop).toBeLessThan(0.95);
+    settle(board, 2);
+    expect(board.platformTop).toBeCloseTo(1, 3);
+    expect(board.snapshot().platformTop).toBeCloseTo(1, 3);
+    expect(lost).toHaveLength(0);
+    expect(board.getTowerHeight()).toBeGreaterThan(h0 + 0.8);
+    board.placedOrder.forEach((p, i) => expect(p.body.getPosition().y).toBeGreaterThan(before[i] + 0.8));
+    const { AABB } = await import('planck');
+    const aabb = new AABB();
+    for (const p of board.placedOrder) {
+      for (let f = p.body.getFixtureList(); f; f = f.getNext()) {
+        f.getShape().computeAABB(aabb, p.body.getTransform(), 0);
+        if (Math.abs(aabb.lowerBound.x + aabb.upperBound.x) / 2 < 4) {
+          expect(aabb.lowerBound.y).toBeGreaterThan(board.platformTop - 0.06);
+        }
+      }
+    }
+    expect(await overlaps(board, 0.04)).toEqual([]);
+    // An empty board grows from the raised terrain (spawn and camera follow it).
+    const empty = new Board({ seed: 1 });
+    empty.raisePlatform(1);
+    settle(empty, 1);
+    expect(empty.getTowerHeight()).toBeCloseTo(1, 3);
+  }, 30000);
 });

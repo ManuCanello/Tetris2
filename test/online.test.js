@@ -191,6 +191,20 @@ describe('online session', () => {
     ]);
   });
 
+  it('forwards the puzzle score in result (negative allowed), clamped to the protocol range (S23.5)', () => {
+    const net = fakeNet();
+    const { match } = createSession({ start: { ...start, mode: 'puzzle' }, myId: 'p1', net, MatchClass: FakeMatch });
+    expect(match.opts.mode).toBe('puzzle');
+    match.emit('localResult', { status: 'finished', time: 20, score: 7 });
+    match.emit('localResult', { status: 'finished', time: 21, score: -3 });
+    match.emit('localResult', { status: 'finished', time: 22, score: 1e9 });
+    expect(net.sent).toEqual([
+      { t: 'result', status: 'finished', time: 20, score: 7 },
+      { t: 'result', status: 'finished', time: 21, score: -3 },
+      { t: 'result', status: 'finished', time: 22, score: 10000 },
+    ]);
+  });
+
   it('skips localState without an object snapshot (server would reject it)', () => {
     const net = fakeNet();
     const { match } = createSession({ start, myId: 'p1', net, MatchClass: FakeMatch });

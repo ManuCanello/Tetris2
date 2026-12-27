@@ -3,7 +3,7 @@
 import { t } from './i18n.js';
 import { Net } from './net.js';
 import { Match } from './game/match.js';
-import { MAX_HEIGHT, MAX_LIVES, MAX_NAME } from '../../shared/protocol.js';
+import { MAX_HEIGHT, MAX_LIVES, MAX_NAME, MAX_SCORE } from '../../shared/protocol.js';
 
 export const NAME_KEY = 'tetris2.name';
 
@@ -58,7 +58,13 @@ export function createSession({ start, myId, net, MatchClass = Match }) {
     const snapOk = s?.snap !== null && typeof s?.snap === 'object' && !Array.isArray(s.snap);
     if (active && snapOk) net.send('state', toStateMsg(s));
   });
-  match.on('localResult', (r) => { if (active) net.send('result', { status: r.status, time: r.time }); });
+  match.on('localResult', (r) => {
+    if (!active) return;
+    const msg = { status: r.status, time: r.time };
+    // Puzzle score (landed - lost) may be negative; it travels as-is within the protocol range.
+    if (r.score !== undefined) msg.score = clamp(r.score, -MAX_SCORE, MAX_SCORE);
+    net.send('result', msg);
+  });
   match.on('castRemote', (target, spell) => { if (active) net.send('spell', { target, spell }); });
   const offs = [
     net.on('state', (m) => match.setRemoteState(m.from, { snap: m.snap, height: m.height, lives: m.lives, status: m.status })),

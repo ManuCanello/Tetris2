@@ -26,6 +26,9 @@ const CHECK_INSET = 0.1;
 const LANDING_NORMAL_Y = 0.5;
 const KICKS = [0, -0.5, 0.5, -1, 1];
 const AUTO_ROTATE_PERIOD = 0.7;
+// Puzzle terrain raise: the platform turns kinematic and rises at this speed
+// (blocks per second), pushing the tower, until it reaches its target.
+export const PLATFORM_RAISE_SPEED = 2;
 const MAX_TICKS_PER_STEP = 5;
 
 export class Board {
@@ -232,6 +235,39 @@ export class Board {
     this.emit(reason, piece);
   }
 
+  // ---- terrain (Puzzle) -------------------------------------------------------
+
+  // World y of the platform's top surface (0 until the terrain is raised).
+  get platformTop() {
+    return +(this.platform.getPosition().y + 0.5).toFixed(6);
+  }
+
+  // Raise the terrain by `blocks`, smoothly: the platform becomes kinematic and
+  // pushes the tower up, then turns static again. Repeated calls add up.
+  raisePlatform(blocks = 1) {
+    const raising = this.platformTarget != null;
+    this.platformTarget = (raising ? this.platformTarget : this.platformTop) + blocks;
+    if (raising) return;
+    const body = this.platform;
+    body.setType('kinematic');
+    body.setLinearVelocity(Vec2(0, PLATFORM_RAISE_SPEED));
+    this.effects.push({
+      update: (board, dt) => {
+        const remaining = board.platformTarget - board.platformTop;
+        if (remaining <= 1e-6) {
+          body.setLinearVelocity(Vec2(0, 0));
+          body.setTransform(Vec2(0, board.platformTarget - 0.5), 0);
+          body.setType('static');
+          board.platformTarget = null;
+          return false;
+        }
+        // Slow down on the last tick so it stops exactly at the target.
+        body.setLinearVelocity(Vec2(0, Math.min(PLATFORM_RAISE_SPEED, remaining / dt)));
+        return true;
+      },
+    });
+  }
+
   // ---- extras (Tower Piece platforms, Extra Life hearts) ----------------------
 
   // Static solid block centred at (x, y).
@@ -356,9 +392,10 @@ export class Board {
 
   // ---- measurements ----------------------------------------------------------
 
-  // Highest point of any placed piece (blocks above the platform top).
+  // Highest point of any placed piece in world y; never below the platform top
+  // (0, or higher once the Puzzle terrain was raised).
   getTowerHeight() {
-    let top = 0;
+    let top = Math.max(0, this.platformTop);
     const aabb = new AABB();
     for (const p of this.pieces) {
       if (p.state !== 'placed') continue;
@@ -408,6 +445,7 @@ export class Board {
         grass: this.time < this.fx.grass.until ? [...this.fx.grass.ids] : [],
       },
       platformWidth: this.platformWidth,
+      platformTop: this.platformTop,
       height: this.getTowerHeight(),
       nextKind: this.nextKind,
     };

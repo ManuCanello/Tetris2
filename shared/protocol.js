@@ -18,7 +18,8 @@ export const DARK_SPELLS = ['large', 'mystery', 'slowDown', 'fastBrick', 'iceBri
   'bubble', 'ghosts', 'mist', 'grass'];
 export const COMBO_SPELLS = ['super', 'superDuper'];
 export const SPELL_IDS = [...LIGHT_SPELLS, ...DARK_SPELLS, ...COMBO_SPELLS];
-export const MODES = ['race', 'survival'];
+export const MODES = ['race', 'survival', 'puzzle'];
+export const MAX_SCORE = 10000; // result.score (Puzzle, placed - lost) must be within -MAX_SCORE..MAX_SCORE
 export const PLAYER_STATUSES = ['playing', 'finished', 'out'];
 export const RESULT_STATUSES = ['finished', 'out'];
 
@@ -73,7 +74,14 @@ export function validateClientMessage(m) {
       return { ok: true, msg: { t: m.t, target: m.target, spell: m.spell } };
     case MSG.RESULT:
       if (!RESULT_STATUSES.includes(m.status) || !isNum(m.time)) return BAD;
-      return { ok: true, msg: { t: m.t, status: m.status, time: m.time } };
+      // score is optional (Puzzle only); when present it must be in range.
+      if (m.score !== undefined && !inRange(m.score, -MAX_SCORE, MAX_SCORE)) return BAD;
+      return {
+        ok: true,
+        msg: m.score === undefined
+          ? { t: m.t, status: m.status, time: m.time }
+          : { t: m.t, status: m.status, time: m.time, score: m.score },
+      };
     default:
       return BAD;
   }

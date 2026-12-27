@@ -62,6 +62,20 @@ export function createLobby({ now = Date.now, random = Math.random } = {}) {
     endMatch(room, ranking[0] ?? null, ranking);
   }
 
+  // Puzzle: ends once every player finished or left. Finishers rank by score
+  // (desc) then time (asc); players who left go last, in leave order.
+  function checkPuzzleEnd(room) {
+    const m = room.match;
+    const done = (id) => m.results.has(id) || m.out.includes(id);
+    if (!m.players.every(done)) return;
+    const finished = [...m.results.entries()]
+      .sort(([, a], [, b]) => b.score - a.score || a.time - b.time)
+      .map(([id]) => id);
+    const left = m.out.filter((id) => !m.results.has(id));
+    const ranking = [...finished, ...left];
+    endMatch(room, finished[0] ?? null, ranking);
+  }
+
   function leaveRoom(client) {
     const room = client.room;
     if (!room) return;
@@ -72,6 +86,9 @@ export function createLobby({ now = Date.now, random = Math.random } = {}) {
     if (room.started && room.match.mode === 'survival' && !room.match.out.includes(client.id)) {
       room.match.out.push(client.id);
       checkSurvivalEnd(room);
+    } else if (room.started && room.match.mode === 'puzzle' && !room.match.out.includes(client.id)) {
+      room.match.out.push(client.id);
+      checkPuzzleEnd(room);
     }
     broadcast(room, roomView(room));
   }
@@ -111,7 +128,9 @@ export function createLobby({ now = Date.now, random = Math.random } = {}) {
       const room = c.room;
       if (!room || room.hostId !== c.id || room.started || room.players.length < 1) return error(c, ERR.BAD_REQUEST);
       room.started = true;
-      room.match = { mode: room.mode, players: room.players.slice(), out: [], heights: new Map() };
+      room.match = {
+        mode: room.mode, players: room.players.slice(), out: [], heights: new Map(), results: new Map(),
+      };
       const seed = Math.floor(random() * 0x100000000) >>> 0;
       const players = room.players.map((id) => ({ id, name: clients.get(id).name }));
       broadcast(room, { t: MSG.START, seed, mode: room.mode, players });
@@ -140,6 +159,10 @@ export function createLobby({ now = Date.now, random = Math.random } = {}) {
         const h = (id) => match.heights.get(id) ?? 0;
         const rest = match.players.filter((id) => id !== c.id).sort((a, b) => h(b) - h(a));
         endMatch(room, c.id, [c.id, ...rest]);
+      } else if (match.mode === 'puzzle') {
+        if (m.status !== 'finished' || match.results.has(c.id)) return;
+        match.results.set(c.id, { score: m.score ?? 0, time: m.time });
+        checkPuzzleEnd(room);
       } else {
         if (m.status !== 'out' || match.out.includes(c.id)) return;
         match.out.push(c.id);

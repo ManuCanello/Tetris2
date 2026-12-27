@@ -36,6 +36,9 @@
         <button class="card" data-mode="survival">
           <strong data-i18n="modeSurvival"></strong><small data-i18n="modeSurvivalDesc"></small>
         </button>
+        <button class="card" data-mode="puzzle">
+          <strong data-i18n="modePuzzle"></strong><small data-i18n="modePuzzleDesc"></small>
+        </button>
       </div>
       <h3 data-i18n="opponents"></h3>
       <div class="choice-row small" id="bots-choice">
@@ -68,6 +71,7 @@
         <div class="choice-row" id="online-mode-choice">
           <button class="card selected" data-mode="race"><strong data-i18n="modeRace"></strong></button>
           <button class="card" data-mode="survival"><strong data-i18n="modeSurvival"></strong></button>
+          <button class="card" data-mode="puzzle"><strong data-i18n="modePuzzle"></strong></button>
         </div>
         <p class="hint" id="room-hint" data-i18n="hostStarts"></p>
         <button class="btn big" id="btn-start-online" data-i18n="start"></button>
@@ -102,16 +106,18 @@
         <div class="rivals" id="rivals"></div>
         <div class="main-wrap">
           <canvas id="main-canvas" class="pixel"></canvas>
-          <!-- HUD, left to right: pause, height + time (+ lives), next piece only (S22). -->
+          <!-- HUD stacked top-left: pause, height + time (+ lives / puzzle pieces) (S22).
+               Next piece only, top-right corner of the well (S24). -->
           <div class="hud">
             <button class="icon-btn" data-action="pause" aria-label="pause">II</button>
             <div class="hud-left">
               <div class="hud-item"><span data-i18n="height"></span> <b id="hud-height">0</b></div>
               <div class="hud-item" id="hud-time-wrap"><span data-i18n="time"></span> <b id="hud-time">0:00</b></div>
+              <div class="hud-item hidden" id="hud-score-wrap"><span data-i18n="pieces"></span> <b id="hud-score">0</b></div>
               <div class="hud-lives" id="hud-lives"></div>
             </div>
-            <canvas id="next-canvas" class="pixel" aria-label="next"></canvas>
           </div>
+          <canvas id="next-canvas" class="pixel" aria-label="next"></canvas>
           <div class="magic hidden" id="magic">
             <div class="magic-title" data-i18n="magicReady"></div>
             <div class="magic-cards">

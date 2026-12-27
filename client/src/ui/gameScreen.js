@@ -111,6 +111,10 @@ export class GameScreen {
       }
     }
     $('hud-time').textContent = fmtTime(m.elapsed);
+    // Puzzle: live score (landed - lost pieces).
+    const puzzle = m.mode === 'puzzle';
+    $('hud-score-wrap').classList.toggle('hidden', !puzzle);
+    if (puzzle && me) $('hud-score').textContent = String(me.finalScore ?? me.score ?? 0);
     const lives = $('hud-lives');
     if (me && me.lives != null) {
       const key = `${me.lives}/${me.maxLives}`;
@@ -147,8 +151,11 @@ export class GameScreen {
     box.classList.toggle('hidden', !offer);
     if (offer) {
       // Label and colour each card by its spell type (solo offers two light spells).
+      // One-element offers (Puzzle: Ivy only) hide the second card.
       for (const [id, spell] of [['spell-light', offer[0]], ['spell-dark', offer[1]]]) {
         const card = $(id).closest('.spell');
+        card.classList.toggle('hidden', !spell);
+        if (!spell) continue;
         const dark = isDark(spell);
         card.classList.toggle('dark', dark);
         card.classList.toggle('light', !dark);

@@ -148,7 +148,7 @@ input:focus { border-color: var(--blue-light); }
 
 .hud {
   position: absolute; left: 0; top: 0;
-  /* Stacked top-left column: pause, then height/time, then the next piece (S22, L29). */
+  /* Stacked top-left column: pause, then height/time (S22, L29); next piece is top-right (S24). */
   display: flex; flex-direction: column; align-items: flex-start; gap: 8px;
   padding: 8px; pointer-events: none; font-size: 10px;
 }
@@ -163,8 +163,8 @@ input:focus { border-color: var(--blue-light); }
 .hud-lives:empty { display: none; }
 .hud-lives .full { color: var(--red); }
 .hud-lives .empty { color: var(--grey-dark); }
-/* Next piece: just the piece, twice the previous size (S22). */
-#next-canvas { width: 112px; height: 112px; }
+/* Next piece: just the piece, 112 px, in the top-right corner of the well (S22, S24). */
+#next-canvas { position: absolute; top: 8px; right: 8px; width: 112px; height: 112px; pointer-events: none; }
 .icon-btn { pointer-events: auto; width: 40px; height: 40px; padding: 0; flex: none; }
 
 .magic {
@@ -215,14 +215,15 @@ input:focus { border-color: var(--blue-light); }
 #result-ranking { list-style: none; text-align: left; margin: 0; padding-left: 0; font-size: 10px; line-height: 2; }
 
 /* Mobile / portrait: the player's well fills the screen; rivals shrink to tiny
-   translucent boxes stacked vertically at the top right (below NEXT / pause). */
+   translucent boxes stacked vertically at the right, below the next piece (S24). */
 @media (max-width: 760px), (orientation: portrait) {
   :root { --frame: 8px; }
   .arena { flex-direction: column; }
   .main-wrap { order: 0; flex: 1; }
   .rivals {
     position: absolute; z-index: 2;
-    top: calc(var(--frame) + 8px); right: calc(var(--frame) + 6px);
+    /* Below the top-right next piece (8 px inset + 112 px canvas + gap), S24. */
+    top: calc(var(--frame) + 8px + 112px + 6px); right: calc(var(--frame) + 6px);
     flex-direction: column; gap: 4px; width: 46px;
     opacity: 0.55; pointer-events: none;
   }

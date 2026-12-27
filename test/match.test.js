@@ -528,3 +528,214 @@ describe('online hooks (L8)', () => {
     expect(ends).toHaveLength(1);
   }, 30000);
 });
+
+// ---- T18: Puzzle mode (S23, L33) -----------------------------------------
+
+describe('puzzle mode (S23)', () => {
+  function counter(board) {
+    const c = { landed: 0, lost: 0 };
+    board.on('landed', () => c.landed++);
+    board.on('lost', () => c.lost++);
+    return c;
+  }
+
+  it('touching the limit ends the turn with the score at that point (S23.2)', () => {
+    const m = new Match({ mode: 'puzzle', seed: 4, limitHeight: 2 });
+    const { toasts } = record(m);
+    const me = m.local;
+    expect(me.score).toBe(0);
+    expect(m.overlayFor(me)).toMatchObject({ limitY: 2, limitLabel: t('limit'), dead: false });
+    expect(m.overlayFor(me).goalY).toBeUndefined();
+    const c = counter(me.board);
+    m.control('drop', true);
+    let atFinish = null;
+    expect(runUntil(m, () => {
+      if (me.status === 'finished' && !atFinish) atFinish = { ...c, height: me.board.getTowerHeight() };
+      return !!atFinish;
+    }, 90)).toBe(true);
+    expect(atFinish.height).toBeGreaterThanOrEqual(2);
+    expect(me.finalScore).toBe(atFinish.landed - atFinish.lost);
+    expect(me.score).toBe(me.finalScore);
+    expect(me.finishTime).toBeCloseTo(m.elapsed, 5);
+    expect(me.board.frozen).toBe(true);
+    expect(me.board.active).toBeNull();
+    expect(toasts.some((x) => x[2] === 'me' && x[0].includes(String(me.finalScore)))).toBe(true);
+    let spawns = 0;
+    me.board.on('spawn', () => spawns++);
+    run(m, 2);
+    expect(spawns).toBe(0);
+    expect(me.score).toBe(atFinish.landed - atFinish.lost);
+  }, 60000);
+
+  it('a lost piece subtracts 1 and raises the terrain 1 block smoothly (S23.3, S23.5)', () => {
+    const m = new Match({ mode: 'puzzle', seed: 9 });
+    const me = m.local;
+    const b = me.board;
+    expect(b.platformTop).toBe(0);
+    expect(landLocal(m, 2)).toBe(true);
+    expect(me.score).toBe(2);
+    const piece = pushOff(m, me);
+    expect(runUntil(m, () => piece.state === 'lost', 20)).toBe(true);
+    expect(me.score).toBe(1);
+    run(m, 0.2);
+    expect(b.platformTop).toBeGreaterThan(0.05);
+    expect(b.platformTop).toBeLessThan(0.95);
+    run(m, 1);
+    expect(b.platformTop).toBeCloseTo(1, 3);
+    expect(me.snapshot.platformTop).toBeCloseTo(1, 3);
+    run(m, 1);
+    expect(b.platformTop).toBeCloseTo(1, 3); // stops after one block
+    expect(m.overlayFor(me).limitY).toBe(10); // the limit stays fixed in the world
+    expect(me.status).toBe('playing');
+    expect(me.lives).toBeNull();
+  }, 30000);
+
+  it('the match ends only when every player finished; the highest score wins (S23.4)', () => {
+    const m = new Match({
+      mode: 'puzzle',
+      seed: 7,
+      limitHeight: 3,
+      players: [
+        { id: 'me', name: 'You', type: 'local' },
+        { id: 'b1', name: 'Robo', type: 'bot', level: 'hard' },
+      ],
+    });
+    const { ends } = record(m);
+    const [me, bot] = m.players;
+    m.control('drop', true);
+    expect(runUntil(m, () => me.status === 'finished' || bot.status === 'finished', 120)).toBe(true);
+    m.update(DT);
+    expect(m.over).toBe(false);
+    expect(ends).toHaveLength(0);
+    expect(runUntil(m, () => m.over, 180)).toBe(true);
+    expect(me.status).toBe('finished');
+    expect(bot.status).toBe('finished');
+    expect(ends).toHaveLength(1);
+    const order = [me, bot].sort((a, b) => b.finalScore - a.finalScore || a.finishTime - b.finishTime);
+    expect(ends[0].title).toBe(order[0] === me ? t('youWin') : t('youLose'));
+    expect(ends[0].detail).toBe(t('winnerIs', { name: order[0].name }));
+    expect(ends[0].ranking).toEqual(order.map((p, i) => `${i + 1}. ${p.name} — ${t('pieces')} ${p.finalScore}`));
+    run(m, 1);
+    expect(ends).toHaveLength(1);
+  }, 120000);
+
+  it('magic offers only Ivy, as a single card, with or without rivals (S23.6)', () => {
+    const solo = new Match({ mode: 'puzzle', seed: 11, limitHeight: 40 });
+    expect(landLocal(solo, 7)).toBe(true);
+    expect(solo.offerFor(solo.local)).toEqual(['ivy']);
+    expect(solo.castMagic(1)).toBe(false);
+    expect(solo.offerFor(solo.local)).toEqual(['ivy']);
+    runUntil(solo, () => solo.local.board.active, 5);
+    expect(solo.castMagic(0)).toBe(true);
+    expect(solo.local.board.active.mods.ivy).toBe(true);
+
+    const m = new Match({
+      mode: 'puzzle',
+      seed: 3,
+      players: [
+        { id: 'me', name: 'You', type: 'local' },
+        { id: 'b1', name: 'B1', type: 'bot' },
+        { id: 'b2', name: 'B2', type: 'bot' },
+      ],
+    });
+    for (let i = 0; i < 20; i++) expect(m.grantOffer(m.local)).toEqual(['ivy']);
+    expect(m.applyIncomingSpell('large', 'Ana')).toBe(false);
+  }, 30000);
+
+  it('bots play puzzle too: they take Ivy and finish at the limit (S23.7)', () => {
+    const m = new Match({
+      mode: 'puzzle',
+      seed: 12,
+      limitHeight: 8,
+      players: [
+        { id: 'me', name: 'You', type: 'local' },
+        { id: 'b1', name: 'Robo', type: 'bot', level: 'hard' },
+      ],
+    });
+    const { toasts, ends } = record(m);
+    const bot = m.players[1];
+    m.local.board.frozen = true; // the local player idles
+    m.grantOffer(bot);
+    expect(m.offerFor(bot)).toEqual(['ivy']);
+    expect(runUntil(m, () => !m.offerFor(bot), 4)).toBe(true);
+    expect(toasts).toContainEqual([t('youCast', { spell: spellName('ivy') }), 'good', 'b1']);
+    expect(runUntil(m, () => bot.status === 'finished', 120)).toBe(true);
+    expect(bot.finalScore).toBe(bot.score);
+    expect(m.offerFor(bot)).toBeNull();
+    expect(bot.board.frozen).toBe(true);
+    expect(ends).toHaveLength(0); // the local player has not finished yet
+  }, 120000);
+
+  it('online puzzle: localResult carries the score and the server decides the end', () => {
+    const m = new Match({
+      mode: 'puzzle',
+      seed: 4,
+      limitHeight: 2,
+      online: true,
+      players: [
+        { id: 'me', name: 'You', type: 'local' },
+        { id: 'r1', name: 'Ana', type: 'remote' },
+      ],
+    });
+    const { ends } = record(m);
+    const results = [];
+    m.on('localResult', (r) => results.push(r));
+    m.control('drop', true);
+    expect(runUntil(m, () => m.local.status === 'finished', 90)).toBe(true);
+    m.setRemoteState('r1', { status: 'finished', height: 2 });
+    run(m, 0.5);
+    expect(results).toEqual([{ status: 'finished', time: m.local.finishTime, score: m.local.finalScore }]);
+    expect(ends).toHaveLength(0);
+    m.finishOnline({ winnerId: 'me', ranking: ['me', 'r1'] });
+    expect(ends[0].title).toBe(t('youWin'));
+    expect(ends[0].ranking[0]).toBe(`1. You — ${t('pieces')} ${m.local.finalScore}`);
+  }, 60000);
+});
+
+describe('race and survival are unchanged by puzzle (PRESERVE)', () => {
+  it('race/survival offers keep [light, dark] and results carry no score', () => {
+    for (const mode of ['race', 'survival']) {
+      const m = duo({ mode });
+      m.update(DT);
+      for (let i = 0; i < 10; i++) {
+        const offer = m.grantOffer(m.local);
+        expect(offer).toHaveLength(2);
+        expect(LIGHT_IDS).toContain(offer[0]);
+        expect(DARK_IDS).toContain(offer[1]);
+      }
+      expect(m.overlayFor(m.local).limitY).toBeUndefined();
+      expect(m.local.board.platformTop).toBe(0);
+    }
+    const s = new Match({
+      mode: 'survival', seed: 9, online: true,
+      players: [{ id: 'me', name: 'You', type: 'local' }, { id: 'r1', name: 'Ana', type: 'remote' }],
+    });
+    const results = [];
+    s.on('localResult', (r) => results.push(r));
+    s.local.lives = 1;
+    pushOff(s, s.local);
+    expect(runUntil(s, () => s.local.status === 'out', 20)).toBe(true);
+    run(s, 0.2);
+    expect(results).toEqual([{ status: 'out', time: s.local.outTime }]);
+    expect(s.local.board.platformTop).toBe(0); // a lost piece never raises the terrain outside puzzle
+  }, 30000);
+});
+
+describe('race offers never include Extra Life (S25)', () => {
+  it('many race offers (solo and multiplayer) never contain extraLife; survival still can', () => {
+    for (const m of [new Match({ mode: 'race', seed: 21 }), duo({ seed: 22 })]) {
+      m.update(DT);
+      for (let i = 0; i < 300; i++) {
+        const offer = m.grantOffer(m.local);
+        expect(offer).toHaveLength(2);
+        expect(offer).not.toContain('extraLife');
+        expect(offer[0]).not.toBe(offer[1]);
+      }
+    }
+    const s = new Match({ mode: 'survival', seed: 21 });
+    s.update(DT);
+    let seen = false;
+    for (let i = 0; i < 300 && !seen; i++) seen = s.grantOffer(s.local).includes('extraLife');
+    expect(seen).toBe(true);
+  });
+});

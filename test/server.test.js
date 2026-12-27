@@ -64,7 +64,7 @@ describe('protocol', () => {
       JSON.stringify({ t: 'hello', name: '   ' }),
       JSON.stringify({ t: 'join', code: 'ABC' }),
       JSON.stringify({ t: 'join', code: 'ABIO' }),
-      JSON.stringify({ t: 'mode', mode: 'puzzle' }),
+      JSON.stringify({ t: 'mode', mode: 'wizard' }),
       JSON.stringify({ t: 'result', status: 'won', time: 1 }),
       JSON.stringify({ t: 'state', snap: {}, height: 'x', lives: 3, status: 'playing' }),
       JSON.stringify({ t: 'spell', target: 'p1', spell: 5 }),
@@ -141,6 +141,21 @@ describe('protocol hardening (L7)', () => {
   it('matches the /ws path exactly, allowing a query string', () => {
     for (const url of ['/ws', '/ws?x=1', '/ws?']) expect(isGamePath(url)).toBe(true);
     for (const url of ['/wsx', '/ws/', '/ws/abc', '/foo/ws', '/', '', undefined, '/WS', '/wss?x']) expect(isGamePath(url)).toBe(false);
+  });
+});
+
+describe('puzzle protocol (S23)', () => {
+  const BAD = { ok: false, code: 'badRequest' };
+  it('accepts the puzzle mode and an optional result score in -10000..10000 (placed - lost can be negative)', () => {
+    expect(validateClientMessage({ t: 'mode', mode: 'puzzle' })).toEqual({ ok: true, msg: { t: 'mode', mode: 'puzzle' } });
+    expect(validateClientMessage({ t: 'result', status: 'finished', time: 3 })).toEqual({ ok: true, msg: { t: 'result', status: 'finished', time: 3 } });
+    for (const score of [-10000, -3, 0, 7, 10000]) {
+      expect(validateClientMessage({ t: 'result', status: 'finished', time: 3, score }))
+        .toEqual({ ok: true, msg: { t: 'result', status: 'finished', time: 3, score } });
+    }
+    for (const score of [-10001, 10000.5, NaN, Infinity, '5', null]) {
+      expect(validateClientMessage({ t: 'result', status: 'finished', time: 3, score })).toEqual(BAD);
+    }
   });
 });
 
@@ -266,6 +281,38 @@ describe('lobby rooms', () => {
     host.send({ t: 'result', status: 'out', time: 20 });
     const ended = { t: 'ended', winnerId: others[1].id, ranking: [others[1].id, host.id, others[0].id] };
     for (const c of [host, ...others]) expect(c.last('ended')).toEqual(ended);
+  });
+
+  it('puzzle: ends when every player finished or left; ranking by score desc then time', () => {
+    const env = setup();
+    const { host, others } = roomOf(env, 4, 'puzzle');
+    host.send({ t: 'start' });
+    expect(host.last('start').mode).toBe('puzzle');
+    others[0].send({ t: 'result', status: 'finished', time: 30, score: 5 });
+    others[1].send({ t: 'result', status: 'finished', time: 20, score: 5 });
+    others[1].send({ t: 'result', status: 'finished', time: 50, score: 9 }); // duplicate ignored
+    host.send({ t: 'result', status: 'out', time: 10, score: 99 }); // puzzle has no 'out'
+    expect(host.last('ended')).toBeUndefined();
+    host.send({ t: 'result', status: 'finished', time: 40, score: 8 });
+    expect(host.last('ended')).toBeUndefined();
+    env.lobby.disconnect(others[2].id);
+    const ended = { t: 'ended', winnerId: host.id, ranking: [host.id, others[1].id, others[0].id, others[2].id] };
+    for (const c of [host, others[0], others[1]]) expect(c.last('ended')).toEqual(ended);
+    expect(host.last('room').started).toBe(false);
+  });
+
+  it('puzzle: a missing score counts as 0 and race ignores the score', () => {
+    const env = setup();
+    const { host, others } = roomOf(env, 2, 'puzzle');
+    host.send({ t: 'start' });
+    host.send({ t: 'result', status: 'finished', time: 5 });
+    others[0].send({ t: 'result', status: 'finished', time: 9, score: 1 });
+    expect(host.last('ended')).toEqual({ t: 'ended', winnerId: others[0].id, ranking: [others[0].id, host.id] });
+    const r = setup();
+    const race = roomOf(r, 2, 'race');
+    race.host.send({ t: 'start' });
+    race.others[0].send({ t: 'result', status: 'finished', time: 9, score: 0 });
+    expect(race.host.last('ended')).toEqual({ t: 'ended', winnerId: race.others[0].id, ranking: [race.others[0].id, race.host.id] });
   });
 
   it('survival: a disconnect mid-match counts as out', () => {

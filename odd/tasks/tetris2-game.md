@@ -104,3 +104,4 @@ Delivery strategy: ask-on-risk. Forecast > 400 authored lines; slice boundaries 
 - L26 evidence S21: desktop own well flex 0 0 56% (rivals share the rest) and rival views zoomed out (minWide 24, minTall 46 vs 20/28): measured own block 27 px vs rival 16.4 px at 1280 px wide (1 rival); widths 703 vs 541 (1 rival) and 703 vs 172 (3 rivals). Mobile layout unchanged.
 - L27 (user, verbatim): "el menu de pausa debe estar arriba al izquierda, luego altura y tiempo, y luego lo de siguiente (Solo la pieza y x2 de grande)"
 - L28 evidence S22: HUD row pause (x=20) -> height/time/lives (x=70) -> next piece canvas only, 112 px (was 56 px with a label) at x=216; NEXT label removed; mobile rivals moved up to the free top-right corner. Browser-checked.
+- L29 (user, verbatim): "uno debajo del otro debe estar" (S22 HUD items stacked vertically, top-left).

@@ -147,8 +147,9 @@ input:focus { border-color: var(--blue-light); }
 .rival.out canvas { filter: grayscale(1) brightness(0.5); }
 
 .hud {
-  position: absolute; left: 0; right: 0; top: 0;
-  display: flex; justify-content: flex-start; align-items: flex-start; gap: 10px;
+  position: absolute; left: 0; top: 0;
+  /* Stacked top-left column: pause, then height/time, then the next piece (S22, L29). */
+  display: flex; flex-direction: column; align-items: flex-start; gap: 8px;
   padding: 8px; pointer-events: none; font-size: 10px;
 }
 .hud-left { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }

@@ -1,0 +1,76 @@
+// Online protocol shared by the browser client and the Node server (no Node imports).
+// Every message is a JSON object whose type lives in the `t` field.
+
+export const MAX_PLAYERS = 4;
+export const CODE_LENGTH = 4;
+export const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // A-Z without I and O
+export const MAX_RAW_BYTES = 64 * 1024;
+export const MAX_NAME = 12;
+export const MAX_ID = 32;
+export const STATE_RATE_PER_SEC = 15;
+export const MODES = ['race', 'survival'];
+export const PLAYER_STATUSES = ['playing', 'finished', 'out'];
+export const RESULT_STATUSES = ['finished', 'out'];
+
+export const MSG = {
+  // client -> server
+  HELLO: 'hello', CREATE: 'create', JOIN: 'join', MODE: 'mode', START: 'start',
+  STATE: 'state', SPELL: 'spell', RESULT: 'result', LEAVE: 'leave',
+  // server -> client
+  WELCOME: 'welcome', ROOM: 'room', ERROR: 'error', ENDED: 'ended',
+};
+
+export const ERR = { NOT_FOUND: 'notFound', FULL: 'full', STARTED: 'started', BAD_REQUEST: 'badRequest' };
+
+const BAD = Object.freeze({ ok: false, code: ERR.BAD_REQUEST });
+const CODE_RE = new RegExp(`^[${CODE_ALPHABET}]{${CODE_LENGTH}}$`);
+
+const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
+const isId = (v) => typeof v === 'string' && v.length > 0 && v.length <= MAX_ID;
+
+// Validates and normalizes an already-decoded message. Returns {ok, msg} or {ok:false, code}.
+export function validateClientMessage(m) {
+  if (!isObj(m) || typeof m.t !== 'string') return BAD;
+  switch (m.t) {
+    case MSG.HELLO: {
+      if (typeof m.name !== 'string') return BAD;
+      const name = m.name.replace(/[\u0000-\u001f\u007f]/g, '').trim();
+      if (!name || name.length > MAX_NAME) return BAD;
+      return { ok: true, msg: { t: m.t, name } };
+    }
+    case MSG.CREATE: case MSG.START: case MSG.LEAVE:
+      return { ok: true, msg: { t: m.t } };
+    case MSG.JOIN: {
+      if (typeof m.code !== 'string') return BAD;
+      const code = m.code.trim().toUpperCase();
+      return CODE_RE.test(code) ? { ok: true, msg: { t: m.t, code } } : BAD;
+    }
+    case MSG.MODE:
+      return MODES.includes(m.mode) ? { ok: true, msg: { t: m.t, mode: m.mode } } : BAD;
+    case MSG.STATE: {
+      if (!(m.snap !== null && typeof m.snap === 'object') || !isNum(m.height) || !isNum(m.lives)
+        || !PLAYER_STATUSES.includes(m.status)) return BAD;
+      let size;
+      try { size = JSON.stringify(m.snap).length; } catch { return BAD; }
+      if (size > MAX_RAW_BYTES) return BAD;
+      return { ok: true, msg: { t: m.t, snap: m.snap, height: m.height, lives: m.lives, status: m.status } };
+    }
+    case MSG.SPELL:
+      if (!isId(m.target) || !isId(m.spell)) return BAD;
+      return { ok: true, msg: { t: m.t, target: m.target, spell: m.spell } };
+    case MSG.RESULT:
+      if (!RESULT_STATUSES.includes(m.status) || !isNum(m.time)) return BAD;
+      return { ok: true, msg: { t: m.t, status: m.status, time: m.time } };
+    default:
+      return BAD;
+  }
+}
+
+// Parses a raw text frame (string) into a validated client message.
+export function parseClientMessage(raw) {
+  if (typeof raw !== 'string' || raw.length > MAX_RAW_BYTES) return BAD;
+  let m;
+  try { m = JSON.parse(raw); } catch { return BAD; }
+  return validateClientMessage(m);
+}

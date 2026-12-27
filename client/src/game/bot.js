@@ -3,7 +3,8 @@
 // reaction delays. Uses only the Board public API and read-only world queries.
 import { Vec2, Box, AABB, Transform, testOverlap } from 'planck';
 
-export const REACTION = { easy: 0.35, normal: 0.18, hard: 0.08 };
+// Tuned so bots stay beatable: only hard bots soft-drop.
+export const REACTION = { easy: 0.4, normal: 0.25, hard: 0.08 };
 const EASY_ERROR_CHANCE = 0.3;
 const SWEEP_STEP = 0.25;
 const REFINE_ITERS = 6;
@@ -281,7 +282,7 @@ export class Bot {
       return;
     }
     this.aligned = true;
-    if (this.level !== 'easy') board.setSoftDrop(true);
+    if (this.level === 'hard') board.setSoftDrop(true);
   }
 
   // Pick 0 (light) or 1 (dark) from a [light, dark] offer; -1 when none.

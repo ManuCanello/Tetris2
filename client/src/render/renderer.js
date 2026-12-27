@@ -211,7 +211,7 @@ export class BoardView {
 
   _piece(p) {
     const g = this.ctx;
-    const variant = p.mods?.ice ? 'ice' : p.mods?.ivy ? 'ivy' : '';
+    const variant = p.mods?.ice ? 'ice' : p.mods?.ivy || p.mods?.ivyGlued ? 'ivy' : '';
     // NES look: only the falling piece keeps its colour; landed ones turn white/grey.
     const color = p.active || p.color === 'stone' ? p.color : 'placed';
     const t = tile(color, variant);

@@ -266,6 +266,7 @@ export class Board {
     if (!other.getUserData()?.piece) return; // glue to blocks only
     piece.glued.add(other);
     this.world.createJoint(WeldJoint({}, body, other, body.getWorldCenter()));
+    other.getUserData().piece.mods.ivyGlued = true; // glued blocks wear the ivy skin (S37)
   }
 
   // Called after each physics step (never inside contact callbacks).

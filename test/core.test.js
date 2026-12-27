@@ -292,6 +292,9 @@ describe('Ivy glue (S27)', () => {
     a.body.setLinearVelocity({ x: 4, y: 0 }); // `a` slides into the Ivy piece right after
     for (let i = 0; i < 40; i++) board.step(DT);
     expect(weldedTo(ivy, a)).toBe(true);
+    // The glued block wears the ivy skin too (S37), in the snapshot the renderer uses.
+    expect(a.mods.ivyGlued).toBe(true);
+    expect(board.snapshot().pieces.find((x) => x.id === a.id).mods.ivyGlued).toBe(true);
     expect(ivy.body.getType()).toBe('dynamic');
     expect(a.body.getType()).toBe('dynamic');
   });

@@ -49,6 +49,7 @@ Stack decided with the user: vanilla JS front built by Vite, Node + `ws` server,
 - S29 (L39): "En mobile, los modos de juegos elegirlos con una flechita." — on mobile the mode is picked with ◀ ▶ arrows (one mode card visible at a time) in local setup and the online lobby.
 - S30 (L40): "en el modo puzzle la enredadera debe estar siempre prendida, y solo se usa una vez." — Puzzle: every player has the Ivy card available from the start (no waiting for 7 pieces); it can be cast once per match; after that no more offers. Supersedes the every-7-pieces Ivy offer of S23.6.
 - S31 (L41): "ver pesos de la fichas. Una l por ejemplo, no puede quedar parada sola dada vuelta." — review piece mass/balance: a piece whose centre of mass is not over its support (e.g. an upside-down L standing alone) must tip over.
+- S32 (L44): "agregar distinos escenarios principales en el modo puzzle" — user answers: varies "Forma de la base"; "5" scenarios; chosen "Al azar" (online: everyone plays the same one).
 - S8: UI language — user answer "Ambos (i18n)" (Spanish and English with selector).
 
 Out of v1 scope (not requested for the first delivery): Puzzle, Wizard Trials (50), tournaments, cosmetics/DLC, same-device local multiplayer.
@@ -71,6 +72,7 @@ Out of v1 scope (not requested for the first delivery): Puzzle, Wizard Trials (5
 - [ ] T16 (S5.6, L11, L19) Bot stability: fewer collapses in long games (planner stability heuristic) — worker — surfaces: client/src/game/bot.js, test/bot.test.js
 - [x] T17 (S20) Docker image + compose (port 8081, isolated) + GitHub Actions auto-deploy to the VPS via the existing deploy user — parent — surfaces: Dockerfile, .dockerignore, compose.prod.yaml, .github/workflows/**, README.md
 - [x] T18 (S23, S24, S25) Puzzle mode: limit line, score = landed - lost, lost piece raises the terrain 1 block, turn ends when the tower touches the limit, match ends when everyone did, magic = Ivy only, solo/bots/online — worker
+- [ ] T19 (S32) Puzzle base scenarios (5 shapes, random per match, same online) — worker — surfaces: client/src/game/board.js, client/src/game/match.js, client/src/render/renderer.js, client/src/i18n.js, client/src/ui/gameScreen.js, test/core.test.js, test/match.test.js
 - [x] T14 (S19) Push to GitHub ManuCanello/Tetris2 — parent
 - [x] T12 (S11-S15) Softer hitboxes/landing, no lost-block toast, smooth high-res rendering, race 3 s countdown, gesture-only mobile controls — inline
 - [x] T11 (S9, S10, S5.4) Camera follows tower zoomed out; survival without limit line; mobile tiny translucent rivals top-right — inline
@@ -136,3 +138,11 @@ Delivery strategy: ask-on-risk. Forecast > 400 authored lines; slice boundaries 
 - L41 (user, verbatim): "ver pesos de la fichas. Una l por ejemplo, no puede quedar parada sola dada vuelta."
 - L42 evidence: S28 (pieces touching the limit removed, not counted, no terrain raise; RED->GREEN), S29 (mobile one mode card + arrows; desktop unchanged; browser-verified cycle race->survival->puzzle->race), S30 (Ivy offered at start in puzzle, once; RED->GREEN; bots too). S31 measured headless: L/J lying on the short leg (CoM 0.75 outside the 1-cell support) tip ~26 deg; upside-down L on its stem (CoM 0.25 inside the support) stays upright, as a real block would. Asked the user which behaviour they want. 142 tests.
 - L43 (user decision on S31): "Dejar la física real" — only pieces whose centre of mass is outside their support tip over (current behaviour, verified in L42). No code change.
+- L44 (user, verbatim): "agregar distinos escenarios principales en el modo puzzle" + answers "Forma de la base", "5", "Al azar".
+- L45 (T19 design notes, parent, binding):
+  - Scenario ids and shapes (static fixtures of the platform body; x centred on 0; the platform top reference stays y=0 unless stated): 'classic' flat 6 wide (today's base); 'narrow' flat 4 wide; 'step' 6 wide, left half top at y=0 and right half top at y=1; 'valley' 7 wide V: two slopes from y=1 at the edges down to y=0 at the centre, so pieces slide inward; 'pillars' two flat pillars 2 wide each, tops at y=0, with a 1.5-wide gap in the middle (pieces dropped in the gap fall and count as lost).
+  - Board option `scenario` (default 'classic'); Race and Survival always use 'classic' (unchanged behaviour). The kinematic terrain raise (S23.3) moves the whole base body, any shape. getTowerHeight floors at the base's highest point (its top), so the starting height on 'step'/'valley' is 1.
+  - snapshot() carries the base geometry in world coordinates (e.g. `base: [[x,y],...][]` polygons) so local, bot and remote boards render it; the renderer fills those polygons with the blue frame pattern and extends them down to the bottom edge (like today's pillar) instead of the fixed rectangle.
+  - Match (puzzle only) picks the scenario from the match seed (deterministic: every client in an online room has the same seed, so the same scenario), passes it to every board, exposes `match.scenario`, and toasts its name at the start (i18n keys scenario_classic, scenario_narrow, scenario_step, scenario_valley, scenario_pillars in es and en).
+  - Spawn x stays 0; on 'pillars' the player must steer pieces onto a pillar.
+

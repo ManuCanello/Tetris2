@@ -216,3 +216,315 @@ describe('survival mode (S5.4)', () => {
     expect(ends).toHaveLength(1);
   });
 });
+
+// ---- T9a: magic, bots, Auto Build, online hooks (S5.5, S5.6) ---------------
+
+const LIGHT_IDS = ['petrify', 'ivy', 'towerPiece', 'autoBuild', 'extraLife', 'undo'];
+const DARK_IDS = [
+  'large', 'mystery', 'slowDown', 'fastBrick', 'iceBrick', 'autoRotate',
+  'noRotate', 'bubble', 'ghosts', 'mist', 'grass', 'super', 'superDuper',
+];
+const spellName = (id) => t(`spell_${id}`);
+
+function landings(board) {
+  const list = [];
+  board.on('landed', (p) => list.push(p));
+  return list;
+}
+
+// Soft-drops the local player's pieces until `n` more have landed.
+function landLocal(m, n, maxSeconds = 40) {
+  const landed = landings(m.local.board);
+  m.control('drop', true);
+  const ok = runUntil(m, () => landed.length >= n, maxSeconds);
+  m.control('drop', false);
+  return ok;
+}
+
+function duo(extra = {}) {
+  return new Match({
+    mode: 'race',
+    seed: 5,
+    players: [
+      { id: 'me', name: 'You', type: 'local' },
+      { id: 'r1', name: 'Ana', type: 'remote' },
+    ],
+    ...extra,
+  });
+}
+
+describe('magic opportunities (S5.5)', () => {
+  it('every 7 landed pieces offers one light and one dark spell in multiplayer', () => {
+    const m = duo();
+    const { toasts } = record(m);
+    expect(m.offerFor(m.local)).toBeNull();
+    expect(landLocal(m, 6)).toBe(true);
+    expect(m.offerFor(m.local)).toBeNull();
+    expect(landLocal(m, 1)).toBe(true);
+    const offer = m.offerFor(m.local);
+    expect(offer).toHaveLength(2);
+    expect(LIGHT_IDS).toContain(offer[0]);
+    expect(DARK_IDS).toContain(offer[1]);
+    expect(toasts).toContainEqual([t('magicReady'), 'good', 'me']);
+  }, 30000);
+
+  it('solo offers two distinct light spells and offers are seeded', () => {
+    const a = new Match({ mode: 'race', seed: 11 });
+    const b = new Match({ mode: 'race', seed: 11 });
+    expect(landLocal(a, 7)).toBe(true);
+    expect(landLocal(b, 7)).toBe(true);
+    const offer = a.offerFor(a.local);
+    expect(offer).toHaveLength(2);
+    expect(LIGHT_IDS).toContain(offer[0]);
+    expect(LIGHT_IDS).toContain(offer[1]);
+    expect(offer[0]).not.toBe(offer[1]);
+    expect(b.offerFor(b.local)).toEqual(offer);
+  }, 30000);
+
+  it('castMagic consumes the offer; light undo removes the own last placed piece', () => {
+    const m = duo();
+    const { toasts } = record(m);
+    expect(landLocal(m, 7)).toBe(true);
+    expect(m.offerFor(m.local)).not.toBeNull();
+    const board = m.local.board;
+    const last = board.lastPlaced;
+    m.grantOffer(m.local, ['undo', 'mist']);
+    m.castMagic(0);
+    expect(m.offerFor(m.local)).toBeNull();
+    expect(last.state).toBe('removed');
+    expect(board.pieces).not.toContain(last);
+    expect(toasts).toContainEqual([t('youCast', { spell: spellName('undo') }), 'good', 'me']);
+    const count = board.pieces.length;
+    m.castMagic(0); // nothing pending: no effect
+    expect(board.pieces.length).toBe(count);
+  }, 30000);
+
+  it('a dark spell hits the highest rival still playing (local bot boards directly)', () => {
+    const m = new Match({
+      mode: 'race',
+      seed: 6,
+      players: [
+        { id: 'me', name: 'You', type: 'local' },
+        { id: 'b1', name: 'B1', type: 'bot', level: 'hard' },
+        { id: 'b2', name: 'B2', type: 'bot', level: 'hard' },
+      ],
+    });
+    const [, b1, b2] = m.players;
+    expect(runUntil(m, () => b1.board.active && b2.board.active &&
+      Math.abs(b1.board.getTowerHeight() - b2.board.getTowerHeight()) > 0.5, 40)).toBe(true);
+    const [hi, lo] = b1.board.getTowerHeight() > b2.board.getTowerHeight() ? [b1, b2] : [b2, b1];
+    m.grantOffer(m.local, ['undo', 'large']);
+    m.castMagic(1);
+    expect(hi.board.active.scale).toBeCloseTo(1.6, 5);
+    expect(lo.board.active.scale).toBe(1);
+    expect(m.local.board.active?.scale ?? 1).toBe(1);
+  }, 30000);
+
+  it('a bot victimising the local player toasts spellCastOnYou and mist shows on own overlay', () => {
+    const m = new Match({
+      mode: 'race',
+      seed: 3,
+      players: [
+        { id: 'me', name: 'You', type: 'local' },
+        { id: 'b1', name: 'Robo', type: 'bot' },
+      ],
+    });
+    const { toasts } = record(m);
+    const bot = m.players[1];
+    m.local.board.frozen = true; // the bot is ahead (or level): it attacks
+    m.update(DT);
+    m.grantOffer(bot, ['towerPiece', 'mist']);
+    expect(m.offerFor(bot)).toEqual(['towerPiece', 'mist']);
+    run(m, 0.9);
+    expect(m.offerFor(bot)).not.toBeNull(); // waits at least 1 s
+    expect(runUntil(m, () => !m.offerFor(bot), 2.2)).toBe(true);
+    m.update(DT);
+    expect(toasts).toContainEqual([t('spellCastOnYou', { name: 'Robo', spell: spellName('mist') }), 'bad', 'me']);
+    expect(toasts).toContainEqual([t('youCast', { spell: spellName('mist') }), 'good', 'b1']);
+    expect(m.overlayFor(m.local).mist).toBe(true);
+    expect(m.overlayFor(bot).mist).toBe(false);
+  }, 30000);
+
+  it('the extra life heart gives +1 life capped at 3 (survival) and only toasts in race', () => {
+    const m = new Match({ mode: 'survival', seed: 8 });
+    const { toasts } = record(m);
+    const me = m.local;
+    const touchHeart = () => {
+      const heart = me.board.extras.find((e) => e.kind === 'heart');
+      expect(heart).toBeTruthy();
+      runUntil(m, () => me.board.active, 5);
+      const a = me.board.active;
+      a.body.setPosition({ x: heart.body.getPosition().x, y: a.body.getPosition().y });
+      m.control('drop', true);
+      const ok = runUntil(m, () => !me.board.extras.includes(heart), 10);
+      m.control('drop', false);
+      return ok;
+    };
+    me.lives = 2;
+    m.grantOffer(me, ['extraLife', 'undo']);
+    m.castMagic(0);
+    expect(touchHeart()).toBe(true);
+    expect(me.lives).toBe(3);
+    expect(toasts).toContainEqual([spellName('extraLife'), 'good', 'me']);
+    m.grantOffer(me, ['extraLife', 'undo']);
+    m.castMagic(0);
+    expect(touchHeart()).toBe(true);
+    expect(me.lives).toBe(3);
+
+    const r = new Match({ mode: 'race', seed: 8 });
+    const rt = record(r);
+    r.grantOffer(r.local, ['extraLife', 'undo']);
+    r.castMagic(0);
+    const heart = r.local.board.extras.find((e) => e.kind === 'heart');
+    runUntil(r, () => r.local.board.active, 5);
+    const a = r.local.board.active;
+    a.body.setPosition({ x: heart.body.getPosition().x, y: a.body.getPosition().y });
+    expect(runUntil(r, () => !r.local.board.extras.includes(heart), 10)).toBe(true);
+    expect(r.local.lives).toBeNull();
+    expect(rt.toasts).toContainEqual([spellName('extraLife'), 'good', 'me']);
+  }, 30000);
+});
+
+describe('bots (S5.6)', () => {
+  it('bots land pieces, keep most of them and take their magic', () => {
+    const m = new Match({
+      mode: 'race',
+      seed: 12,
+      goalHeight: 50,
+      players: [
+        { id: 'me', name: 'You', type: 'local' },
+        { id: 'b1', name: 'Robo', type: 'bot', level: 'hard' },
+      ],
+    });
+    const { toasts } = record(m);
+    const bot = m.players[1];
+    expect(bot.board).toBeTruthy();
+    const landed = landings(bot.board);
+    const lost = [];
+    bot.board.on('lost', (p) => lost.push(p));
+    expect(runUntil(m, () => landed.length >= 8, 60)).toBe(true);
+    expect(lost.length).toBeLessThan(landed.length / 2);
+    expect(bot.board.placedOrder.length).toBeGreaterThan(landed.length / 2);
+    // The 7th landing gave the bot an offer, which it uses within 3 s.
+    expect(runUntil(m, () => toasts.some((x) => x[2] === 'b1' && x[0].startsWith(t('youCast', { spell: '' }).trim())), 4)).toBe(true);
+    expect(m.offerFor(bot)).toBeNull();
+  }, 60000);
+});
+
+describe('auto build (S5.5)', () => {
+  for (const who of ['local', 'bot']) {
+    it(`auto build pieces are placed without input and become static (${who})`, () => {
+      const m = new Match({
+        mode: 'race',
+        seed: 7,
+        players: [
+          { id: 'me', name: 'You', type: 'local' },
+          { id: 'b1', name: 'Robo', type: 'bot' },
+          { id: 'r1', name: 'Ana', type: 'remote' },
+        ],
+      });
+      const p = who === 'local' ? m.local : m.players[1];
+      runUntil(m, () => p.board.active, 5);
+      m.setRemoteState('r1', { height: 100 }); // the bot is behind: it builds
+      m.grantOffer(p, ['autoBuild', 'mist']);
+      if (who === 'local') m.castMagic(0);
+      else expect(runUntil(m, () => !m.offerFor(p), 4)).toBe(true);
+      if (who === 'bot') expect(p.board.upcoming.auto + (p.board.active?.mods.auto ? 1 : 0)).toBeGreaterThan(0);
+      const landed = landings(p.board);
+      const start = m.elapsed;
+      expect(runUntil(m, () => landed.filter((x) => x.mods.auto).length >= 2, 30)).toBe(true);
+      const autos = landed.filter((x) => x.mods.auto);
+      for (const a of autos.slice(0, 2)) {
+        expect(a.state).toBe('placed');
+        expect(a.body.getType()).toBe('static');
+      }
+      // Soft-dropped: two auto pieces need far less than 2 normal falls (~6 s).
+      expect(m.elapsed - start).toBeLessThan(who === 'local' ? 5 : 8);
+    }, 30000);
+  }
+});
+
+describe('online hooks (L8)', () => {
+  function online(extra = {}) {
+    return new Match({
+      mode: 'race',
+      seed: 5,
+      online: true,
+      players: [
+        { id: 'me', name: 'You', type: 'local' },
+        { id: 'r1', name: 'Ana', type: 'remote' },
+        { id: 'r2', name: 'Leo', type: 'remote' },
+      ],
+      ...extra,
+    });
+  }
+
+  it('a dark spell on a remote target emits castRemote to the highest rival', () => {
+    const m = online();
+    const casts = [];
+    m.on('castRemote', (...a) => casts.push(a));
+    m.update(DT);
+    m.setRemoteState('r1', { height: 3 });
+    m.setRemoteState('r2', { height: 5 });
+    m.grantOffer(m.local, ['undo', 'mist']);
+    m.castMagic(1);
+    expect(casts).toEqual([['r2', 'mist']]);
+    m.setRemoteState('r2', { status: 'out' });
+    m.grantOffer(m.local, ['undo', 'large']);
+    m.castMagic(1);
+    expect(casts.at(-1)).toEqual(['r1', 'large']);
+    expect(m.local.board.active?.scale ?? 1).toBe(1);
+  });
+
+  it('applyIncomingSpell applies a dark spell to the local board', () => {
+    const m = online();
+    const { toasts } = record(m);
+    runUntil(m, () => m.local.board.active, 5);
+    m.applyIncomingSpell('large', 'Ana');
+    expect(m.local.board.active.scale).toBeCloseTo(1.6, 5);
+    expect(toasts).toContainEqual([t('spellCastOnYou', { name: 'Ana', spell: spellName('large') }), 'bad', 'me']);
+    m.applyIncomingSpell('mist', 'Leo');
+    m.update(DT);
+    expect(m.overlayFor(m.local).mist).toBe(true);
+  });
+
+  it('overlay mist/grass come from the remote snapshot fx', () => {
+    const m = online();
+    m.setRemoteState('r1', { snap: { pieces: [], height: 1, fx: { mist: true, grass: [3, 4] } } });
+    m.setRemoteState('r2', { snap: { pieces: [], height: 1 } });
+    expect(m.overlayFor(m.players[1])).toMatchObject({ mist: true, grass: [3, 4] });
+    expect(m.overlayFor(m.players[2])).toMatchObject({ mist: false, grass: [] });
+  });
+
+  it('localState is throttled to at most 10 per second', () => {
+    const m = online();
+    const states = [];
+    const at = [];
+    m.on('localState', (s) => (states.push(s), at.push(m.elapsed)));
+    run(m, 3);
+    expect(states.length).toBeLessThanOrEqual(Math.floor(m.elapsed * 10) + 1);
+    expect(states.length).toBeGreaterThanOrEqual(25);
+    for (let i = 1; i < at.length; i++) expect(at[i] - at[i - 1]).toBeGreaterThanOrEqual(0.1 - 1e-6);
+    expect(states[0]).toMatchObject({ height: expect.any(Number), lives: null, status: 'playing' });
+    expect(states.at(-1).snap.pieces).toBeInstanceOf(Array);
+  });
+
+  it('localResult fires once, no self end when online, finishOnline ends with names', () => {
+    const m = online({ goalHeight: 2, seed: 4 });
+    const { ends } = record(m);
+    const results = [];
+    m.on('localResult', (r) => results.push(r));
+    expect(runUntil(m, () => m.local.status === 'finished', 90)).toBe(true);
+    run(m, 1);
+    expect(results).toEqual([{ status: 'finished', time: m.local.finishTime }]);
+    expect(ends).toHaveLength(0);
+    expect(m.over).toBe(false);
+    m.finishOnline({ winnerId: 'r1', ranking: ['r1', 'me', 'r2'] });
+    expect(ends).toHaveLength(1);
+    expect(ends[0].title).toBe(t('youLose'));
+    expect(ends[0].detail).toBe(t('winnerIs', { name: 'Ana' }));
+    expect(ends[0].ranking.map((l) => l.split(' ')[1])).toEqual(['Ana', 'You', 'Leo']);
+    m.finishOnline({ winnerId: 'me', ranking: ['me'] });
+    expect(ends).toHaveLength(1);
+  }, 30000);
+});

@@ -168,7 +168,8 @@ input:focus { border-color: var(--blue-light); }
 .icon-btn { pointer-events: auto; width: 40px; height: 40px; padding: 0; flex: none; }
 
 .magic {
-  position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%);
+  /* Magic offer at the top of the well (S26), between the HUD column and the next piece. */
+  position: absolute; left: 50%; top: 12px; transform: translateX(-50%);
   display: flex; flex-direction: column; align-items: center; gap: 8px;
   animation: pop 0.2s steps(3);
 }
@@ -231,5 +232,6 @@ input:focus { border-color: var(--blue-light); }
   .rival .tag { left: 0; right: 0; top: auto; bottom: 0; padding: 1px 2px; border: 0; font-size: 5px; background: rgba(0, 0, 0, 0.7); }
   .rival .tag .name { overflow: hidden; white-space: nowrap; text-overflow: clip; }
   .hud { font-size: 8px; }
+  .magic { top: 250px; } /* below the HUD column: no room beside it on phones */
   .spell { min-width: 110px; padding: 8px; }
 }

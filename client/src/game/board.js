@@ -24,6 +24,8 @@ const CHECK_INSET = 0.1;
 // A contact lands the active piece only when it supports it from below
 // (normal pointing down from the piece by at least this much); side contacts don't.
 const LANDING_NORMAL_Y = 0.5;
+// Seconds an Ivy piece keeps gluing what it touches after landing (S27).
+export const IVY_WINDOW = 1.5;
 const KICKS = [0, -0.5, 0.5, -1, 1];
 const AUTO_ROTATE_PERIOD = 0.7;
 // Puzzle terrain raise: the platform turns kinematic and rises at this speed
@@ -104,6 +106,7 @@ export class Board {
     }
     this.world.step(DT, 8, 3);
     if (this.active && this._isSupported(this.active)) this._release(this.active);
+    this._ivyGlue();
     this.effects = this.effects.filter((e) => e.update(this, DT) !== false);
     for (const p of this.pieces.slice()) {
       if (p.body.getPosition().y < LOST_Y) this.removePiece(p, 'lost');
@@ -212,12 +215,36 @@ export class Board {
       body.setType('static'); // Petrify: anchored where it touched
     }
     if (piece.mods.ivy) {
-      for (const other of piece.touching) {
-        if (other.getType() !== 'dynamic' || other === body) continue;
-        this.world.createJoint(WeldJoint({}, body, other, body.getWorldCenter()));
-      }
+      // Ivy stays sticky for a short window, so it also glues blocks it
+      // touches while settling (S27); see _ivyGlue.
+      piece.ivyUntil = this.time + IVY_WINDOW;
+      piece.glued = new Set();
+      for (const other of piece.touching) this._glue(piece, other);
     }
     this.emit('landed', piece);
+  }
+
+  // Weld the Ivy piece to another dynamic block (once). Joints only connect the
+  // bodies: both stay dynamic with their own mass and friction, so the glued
+  // group still tilts and falls like any other structure (S27).
+  _glue(piece, other) {
+    const body = piece.body;
+    if (other === body || other.getType() !== 'dynamic' || piece.glued.has(other)) return;
+    if (!other.getUserData()?.piece) return; // glue to blocks only
+    piece.glued.add(other);
+    this.world.createJoint(WeldJoint({}, body, other, body.getWorldCenter()));
+  }
+
+  // Called after each physics step (never inside contact callbacks).
+  _ivyGlue() {
+    for (const p of this.pieces) {
+      if (!p.ivyUntil || p.state !== 'placed' || this.time > p.ivyUntil) continue;
+      for (let ce = p.body.getContactList(); ce; ce = ce.next) {
+        const c = ce.contact;
+        if (!c.isTouching() || c.getFixtureA().isSensor() || c.getFixtureB().isSensor()) continue;
+        this._glue(p, ce.other);
+      }
+    }
   }
 
   removePiece(piece, reason = 'removed') {

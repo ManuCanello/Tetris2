@@ -262,3 +262,42 @@ describe('no overlapping pieces (S18)', () => {
     expect(empty.getTowerHeight()).toBeCloseTo(1, 3);
   }, 30000);
 });
+
+describe('Ivy glue (S27)', () => {
+  const COL = [[0, 0], [0, 1]];
+  const weldedTo = (a, b) => {
+    for (let je = a.body.getJointList(); je; je = je.next) if (je.other === b.body) return true;
+    return false;
+  };
+  function dropColumn(board, x, mods = {}) {
+    for (let i = 0; i < 200 && !board.active; i++) board.step(DT);
+    const p = board.active;
+    board.reshapeActive({ cells: COL, color: 'I' });
+    Object.assign(p.mods, mods);
+    p.body.setPosition({ x, y: p.body.getPosition().y });
+    for (let i = 0; i < 60 * 10 && p.state === 'active'; i++) board.step(DT);
+    return p;
+  }
+
+  it('glues to a block it comes into contact with while settling, and both stay dynamic', () => {
+    const board = new Board({ seed: 4, platformWidth: 10 });
+    const a = dropColumn(board, -2);
+    for (let i = 0; i < 60; i++) board.step(DT);
+    const ivy = dropColumn(board, 0, { ivy: true }); // not touching `a` when it lands
+    expect(weldedTo(ivy, a)).toBe(false);
+    a.body.setLinearVelocity({ x: 4, y: 0 }); // `a` slides into the Ivy piece right after
+    for (let i = 0; i < 40; i++) board.step(DT);
+    expect(weldedTo(ivy, a)).toBe(true);
+    expect(ivy.body.getType()).toBe('dynamic');
+    expect(a.body.getType()).toBe('dynamic');
+  });
+
+  it('stops gluing once the Ivy window is over (normal physics afterwards)', () => {
+    const board = new Board({ seed: 4, platformWidth: 10 });
+    const ivy = dropColumn(board, 0, { ivy: true });
+    for (let i = 0; i < 60 * 3; i++) board.step(DT); // window elapsed
+    const late = dropColumn(board, 0); // lands on top of the Ivy piece
+    for (let i = 0; i < 30; i++) board.step(DT);
+    expect(weldedTo(ivy, late)).toBe(false);
+  });
+});

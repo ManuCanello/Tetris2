@@ -51,6 +51,7 @@ Stack decided with the user: vanilla JS front built by Vite, Node + `ws` server,
 - S31 (L41): "ver pesos de la fichas. Una l por ejemplo, no puede quedar parada sola dada vuelta." — review piece mass/balance: a piece whose centre of mass is not over its support (e.g. an upside-down L standing alone) must tip over.
 - S32 (L44): "agregar distinos escenarios principales en el modo puzzle" — user answers: varies "Forma de la base"; "5" scenarios; chosen "Al azar" (online: everyone plays the same one).
 - S33 (L46): "las piezas deben tener colisiones laterales" — user choice "Que la choque y la suelte": a side contact with a block releases the active piece (normal physics), as before S11's landing rule. S11's smaller physical blocks and tolerant move check stay.
+- S34 (L47): "cuando se caen varias piezas a la vez, solo debe contar como una vida, o como una subida. debe tener un pequeño time-out" — pieces lost within a short grace window (1.5 s from the first loss) cost a single life (Survival) or a single terrain raise (Puzzle). The Puzzle score keeps "placed - fallen" per piece (S23.5) unless the user says otherwise.
 - S8: UI language — user answer "Ambos (i18n)" (Spanish and English with selector).
 
 Out of v1 scope (not requested for the first delivery): Puzzle, Wizard Trials (50), tournaments, cosmetics/DLC, same-device local multiplayer.
@@ -74,6 +75,7 @@ Out of v1 scope (not requested for the first delivery): Puzzle, Wizard Trials (5
 - [x] T17 (S20) Docker image + compose (port 8081, isolated) + GitHub Actions auto-deploy to the VPS via the existing deploy user — parent — surfaces: Dockerfile, .dockerignore, compose.prod.yaml, .github/workflows/**, README.md
 - [x] T18 (S23, S24, S25) Puzzle mode: limit line, score = landed - lost, lost piece raises the terrain 1 block, turn ends when the tower touches the limit, match ends when everyone did, magic = Ivy only, solo/bots/online — worker
 - [ ] T19 (S32) Puzzle base scenarios (5 shapes, random per match, same online) — worker — surfaces: client/src/game/board.js, client/src/game/match.js, client/src/render/renderer.js, client/src/i18n.js, client/src/ui/gameScreen.js, test/core.test.js, test/match.test.js
+- [ ] T21 (S34) Grace window: simultaneous losses cost one life / one raise — inline after T19 (match.js)
 - [ ] T20 (S33) Side contact releases the active piece — inline after T19 (same file board.js)
 - [x] T14 (S19) Push to GitHub ManuCanello/Tetris2 — parent
 - [x] T12 (S11-S15) Softer hitboxes/landing, no lost-block toast, smooth high-res rendering, race 3 s countdown, gesture-only mobile controls — inline
@@ -148,3 +150,4 @@ Delivery strategy: ask-on-risk. Forecast > 400 authored lines; slice boundaries 
   - Match (puzzle only) picks the scenario from the match seed (deterministic: every client in an online room has the same seed, so the same scenario), passes it to every board, exposes `match.scenario`, and toasts its name at the start (i18n keys scenario_classic, scenario_narrow, scenario_step, scenario_valley, scenario_pillars in es and en).
   - Spawn x stays 0; on 'pillars' the player must steer pieces onto a pillar.
 - L46 (user, verbatim): "las piezas deben tener colisiones laterales" + choice "Que la choque y la suelte" (supersedes the S11 rule that side contacts never release).
+- L47 (user, verbatim): "cuando se caen varias piezas a la vez, solo debe contar como una vida, o como una subida. debe tener un pequeño time-out"

@@ -21,6 +21,8 @@ export const ICE_FRICTION = 0.02;
 export const BLOCK_SKIN = 0.03;
 // Move/rotate checks tolerate small misalignments of neighbouring pieces.
 const CHECK_INSET = 0.1;
+// Step used to slide a blocked piece until it touches its neighbour (S36).
+const TOUCH_STEP = 0.01;
 // Seconds an Ivy piece keeps gluing what it touches after landing (S27).
 export const IVY_WINDOW = 1.5;
 const KICKS = [0, -0.5, 0.5, -1, 1];
@@ -412,10 +414,25 @@ export class Board {
     const a = this.active;
     if (!a) return false;
     const pos = a.body.getPosition();
+    const angle = a.body.getAngle();
     const target = Vec2(pos.x + dir * 0.5, pos.y);
-    if (!this.canPlace(a, target, a.body.getAngle())) return false;
-    a.body.setTransform(target, a.body.getAngle());
-    return true;
+    if (this.canPlace(a, target, angle)) {
+      a.body.setTransform(target, angle);
+      return true;
+    }
+    // The half-step does not fit: slide toward the block until the physical
+    // shapes touch, so the side contact releases the piece (S36, S33).
+    if (!this.canPlace(a, pos, angle, BLOCK_SKIN)) return false; // already touching
+    for (let d = TOUCH_STEP; d < 0.5; d += TOUCH_STEP) {
+      const probe = Vec2(pos.x + dir * d, pos.y);
+      if (!this.canPlace(a, probe, angle, BLOCK_SKIN)) {
+        // One more tiny step so the physics engine registers the contact
+        // (at exactly the skin distance it does not create one yet).
+        a.body.setTransform(Vec2(probe.x + dir * TOUCH_STEP, pos.y), angle);
+        return true;
+      }
+    }
+    return false;
   }
 
   rotate(dir = 1) {
@@ -442,10 +459,12 @@ export class Board {
   }
 
   // True when the piece's (slightly inset) cells overlap nothing at pos/angle.
-  canPlace(piece, pos, angle) {
+  // `inset` shrinks each cell for the test: CHECK_INSET tolerates small
+  // misalignments; BLOCK_SKIN tests the real physical shapes (touching counts).
+  canPlace(piece, pos, angle, inset = CHECK_INSET) {
     const xf = new Transform(pos, angle);
     const s = piece.scale;
-    const half = 0.5 * s - CHECK_INSET;
+    const half = 0.5 * s - inset;
     const aabb = new AABB();
     for (const [cx, cy] of piece.cells) {
       const shape = Box(half, half, Vec2(cx * s, cy * s), 0);

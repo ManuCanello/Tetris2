@@ -178,7 +178,10 @@ describe('no overlapping pieces (S18)', () => {
     const { Box, Vec2, testOverlap } = await import('planck');
     const { BLOCK_SKIN } = await import('../client/src/game/board.js');
     const hits = [];
-    const live = board.pieces.filter((p) => p.state === 'placed' || p.state === 'active');
+    // Resting pieces only: the falling piece can dig in for the single physics
+    // step of an impact, and the engine separates it on the next one (measured
+    // in L52), so it is not "left" overlapping.
+    const live = board.pieces.filter((p) => p.state === 'placed');
     for (const a of live) {
       const xa = a.body.getTransform();
       const half = 0.5 * a.scale - BLOCK_SKIN - margin;
@@ -430,5 +433,36 @@ describe('Puzzle base scenarios (S32)', () => {
     empty.raisePlatform(1);
     settle(empty, 1);
     expect(empty.getTowerHeight()).toBeCloseTo(2, 3);
+  });
+});
+
+describe('touching a piece from the side (S36)', () => {
+  it('pressing toward a neighbour slides the falling piece until it touches it, then the contact releases it', () => {
+    const board = new Board({ seed: 2, platformWidth: 10 });
+    board.step(DT);
+    board.reshapeActive({ cells: [[0, 0], [0, 1]], color: 'I' });
+    const p = board.active;
+    p.body.setPosition({ x: 1, y: 9 }); // column spans x 0.53..1.47 (physical)
+    board.addPlatformExtra(-0.5, 7, 1, 14); // wall face at x = 0, taller than the piece
+    expect(board.move(-1)).toBe(true); // x = 0.5: 0.03 gap, no contact yet
+    expect(p.state).toBe('active');
+    expect(board.move(-1)).toBe(true); // a full half-step would overlap: slide until touching
+    expect(p.body.getPosition().x).toBeLessThan(0.5);
+    expect(p.body.getPosition().x).toBeGreaterThan(0.44);
+    board.step(DT);
+    expect(p.state).toBe('placed'); // released by the side contact, high up
+    expect(p.body.getPosition().y).toBeGreaterThan(7);
+  });
+
+  it('a piece already touching cannot be pushed further into the block', () => {
+    const board = new Board({ seed: 2, platformWidth: 10 });
+    board.step(DT);
+    board.reshapeActive({ cells: [[0, 0], [0, 1]], color: 'I' });
+    const p = board.active;
+    p.body.setPosition({ x: 0.47, y: 9 });
+    board.addPlatformExtra(-0.5, 7, 1, 14);
+    const x0 = p.body.getPosition().x;
+    board.move(-1);
+    expect(p.body.getPosition().x).toBeGreaterThanOrEqual(x0 - 0.011);
   });
 });

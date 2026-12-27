@@ -44,8 +44,8 @@ describe('manifest.webmanifest', () => {
     expect(manifest.scope).toBe('/');
     expect(manifest.display).toBe('fullscreen');
     expect(manifest.orientation).toBe('any');
-    expect(manifest.background_color).toBe('#16123d');
-    expect(manifest.theme_color).toBe('#16123d');
+    expect(manifest.background_color).toBe('#000000');
+    expect(manifest.theme_color).toBe('#000000');
     expect(manifest.lang).toBe('es');
     expect(manifest.categories).toContain('games');
   });
@@ -121,13 +121,13 @@ describe('PNG encoder', () => {
   it('draws an opaque icon with the dark background in the corner', () => {
     const px = drawIcon(64, { maskable: false });
     expect(px.length).toBe(64 * 64 * 4);
-    expect([...px.subarray(0, 4)]).toEqual([0x16, 0x12, 0x3d, 255]);
+    expect([...px.subarray(0, 4)]).toEqual([0x00, 0x00, 0x00, 255]);
   });
 
   it('keeps maskable content inside the 80% safe zone', () => {
     const size = 512;
     const px = drawIcon(size, { maskable: true });
-    const bg = [0x16, 0x12, 0x3d];
+    const bg = [0x00, 0x00, 0x00];
     const r = size * 0.4;
     for (let y = 0; y < size; y += 2) {
       for (let x = 0; x < size; x += 2) {

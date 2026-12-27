@@ -1,6 +1,6 @@
 // Draws a board snapshot (local board or a remote player's) into a canvas
 // at low resolution; CSS scales it up with `image-rendering: pixelated`.
-import { PPB, tile, initSprites, SPRITES, backgroundCanvas } from './pixel.js';
+import { PPB, tile, frame, initSprites, SPRITES, drawText } from './pixel.js';
 import { SHAPES, centeredCells } from '../game/pieces.js';
 
 export class BoardView {
@@ -27,7 +27,6 @@ export class BoardView {
     if (this.canvas.width !== W || this.canvas.height !== H) {
       this.canvas.width = W;
       this.canvas.height = H;
-      this.bg = backgroundCanvas(W, H * 2, 7);
     }
     this.W = W;
     this.H = H;
@@ -53,23 +52,21 @@ export class BoardView {
     if (active) target = Math.max(target, active.y + 3);
     this.camTop = this.camTop == null ? target : this.camTop + (target - this.camTop) * Math.min(1, dt * 4);
 
-    // Parallax background
-    const bgOff = Math.floor(((this.camTop * PPB * 0.25) % this.H) + this.H) % this.H;
-    g.drawImage(this.bg, 0, this.H - bgOff, this.W, this.H, 0, 0, this.W, this.H);
-    if (bgOff > 0) g.drawImage(this.bg, 0, 0, this.W, this.H, 0, 0, this.W, this.H);
+    // NES well: plain black
+    g.fillStyle = '#000';
+    g.fillRect(0, 0, this.W, this.H);
 
-    if (overlay.goalY != null) this._line(overlay.goalY, '#ffd84a', overlay.goalLabel);
-    if (overlay.limitY != null) this._line(overlay.limitY, '#ff4d5e', overlay.limitLabel);
+    if (overlay.goalY != null) this._line(overlay.goalY, '#f8b800', overlay.goalLabel);
+    if (overlay.limitY != null) this._line(overlay.limitY, '#f83800', overlay.limitLabel);
 
     this._platform(snap.platformWidth);
     for (const e of snap.extras || []) this._extra(e);
     for (const p of snap.pieces) this._piece(p);
     for (const p of snap.pieces) this._pieceFx(p);
-    if (active) this._wizard(active);
     if (overlay.grass && overlay.grass.length) this._grass(snap, overlay.grass);
     if (overlay.mist) this._mist(snap.height);
     if (overlay.dead) {
-      g.fillStyle = 'rgba(10,8,30,0.6)';
+      g.fillStyle = 'rgba(0,0,0,0.65)';
       g.fillRect(0, 0, this.W, this.H);
     }
   }
@@ -80,31 +77,29 @@ export class BoardView {
     if (py < -2 || py > this.H + 2) return;
     g.fillStyle = color;
     for (let x = 0; x < this.W; x += 4) g.fillRect(x, py, 2, 1);
-    if (label) {
-      g.font = '6px monospace';
-      g.fillText(label, 2, py - 2);
-    }
+    if (label) drawText(g, label, 2, py - 6, color);
   }
 
   _platform(width) {
     const g = this.ctx;
-    const st = tile('stone');
-    const left = this.sx(-width / 2);
+    // Blue frame pedestal like the NES centre pillar, down to the bottom edge.
+    const ft = frame();
+    const left = Math.round(this.sx(-width / 2));
     const top = Math.round(this.sy(0));
-    for (let i = 0; i < width; i++) g.drawImage(st, Math.round(left + i * PPB), top);
-    // pillar fading into the abyss
-    const pw = Math.max(2, width - 2);
-    for (let row = 1; row < 6; row++) {
-      g.globalAlpha = 1 - row / 6;
-      for (let i = 0; i < pw; i++) g.drawImage(st, Math.round(this.sx(-pw / 2) + i * PPB), top + row * PPB);
+    for (let y = top; y < this.H; y += PPB) {
+      for (let i = 0; i < width; i++) g.drawImage(ft, left + i * PPB, y);
     }
-    g.globalAlpha = 1;
+    g.fillStyle = '#fcfcfc';
+    g.fillRect(left, top, width * PPB, 1);
+    g.fillStyle = '#0000bc';
+    g.fillRect(left - 1, top, 1, this.H - top);
+    g.fillRect(left + width * PPB, top, 1, this.H - top);
   }
 
   _extra(e) {
     const g = this.ctx;
     if (e.kind === 'platform') {
-      const st = tile('stone');
+      const st = frame();
       for (let i = 0; i < e.w; i++) {
         g.drawImage(st, Math.round(this.sx(e.x - e.w / 2 + i)), Math.round(this.sy(e.y + e.h / 2)));
       }
@@ -118,7 +113,9 @@ export class BoardView {
   _piece(p) {
     const g = this.ctx;
     const variant = p.mods?.ice ? 'ice' : p.mods?.ivy ? 'ivy' : '';
-    const t = tile(p.color, variant);
+    // NES look: only the falling piece keeps its colour; landed ones turn white/grey.
+    const color = p.active || p.color === 'stone' ? p.color : 'placed';
+    const t = tile(color, variant);
     const s = p.scale || 1;
     const size = PPB * s;
     g.save();
@@ -159,24 +156,13 @@ export class BoardView {
     }
   }
 
-  _wizard(active) {
-    const w = SPRITES.wizard;
-    const x = Math.round(this.sx(-this.blocksWide / 2 + 1.2));
-    const y = Math.round(this.sy(active.y) - w.height / 2 + Math.sin(this.time * 2) * 2);
-    const g = this.ctx;
-    g.fillStyle = 'rgba(230,230,255,0.85)';
-    g.fillRect(x - 2, y + w.height, w.width + 4, 2);
-    g.fillRect(x, y + w.height + 2, w.width, 1);
-    g.drawImage(w, x, y);
-  }
-
   _mist(height) {
     const g = this.ctx;
     const bottom = Math.round(this.sy(height - 3));
     if (bottom <= 0) return;
-    g.fillStyle = 'rgba(200,205,225,0.92)';
+    g.fillStyle = 'rgba(188,188,188,0.95)';
     g.fillRect(0, 0, this.W, bottom);
-    g.fillStyle = 'rgba(160,165,190,0.9)';
+    g.fillStyle = 'rgba(124,124,124,0.95)';
     for (let x = 0; x < this.W; x += 2) {
       const wave = Math.round(Math.sin(x * 0.3 + this.time * 2) * 2);
       g.fillRect(x, bottom + wave, 2, 3);

@@ -60,7 +60,7 @@ export function encodePNG(width, height, rgba) {
 // ---------- pixel-art design on a 32x32 logical grid ----------
 const GRID = 32;
 const CELL = 4; // one tetromino block = 4x4 logical pixels
-const BG = [0x16, 0x12, 0x3d];
+const BG = [0x00, 0x00, 0x00]; // NES black well
 const GOLD = [0xf5, 0xc2, 0x42];
 const COLORS = {
   I: [0x3e, 0xe0, 0xe8],

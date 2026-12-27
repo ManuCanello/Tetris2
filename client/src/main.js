@@ -1,8 +1,10 @@
+import '@fontsource/press-start-2p/400.css';
 import './style.css';
 import { applyI18n, getLang, setLang, t } from './i18n.js';
 import { Match } from './game/match.js';
 import { GameScreen } from './ui/gameScreen.js';
 import { randomSeed } from '../../shared/rng.js';
+import { registerPWA } from './pwa.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -46,6 +48,18 @@ function init() {
   selectIn($('lang-choice'), 'lang', (l) => setLang(l));
   $('lang-choice').querySelector(`[data-lang="${getLang()}"]`)?.classList.add('selected');
   $('btn-start-local').addEventListener('click', startLocal);
+
+  const install = $('btn-install');
+  registerPWA({
+    onInstallable: (prompt) => {
+      install.classList.remove('hidden');
+      install.onclick = async () => {
+        await prompt();
+        install.classList.add('hidden');
+      };
+    },
+    onInstalled: () => install.classList.add('hidden'),
+  });
 }
 
 init();

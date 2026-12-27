@@ -88,7 +88,7 @@ export class GameScreen {
       el.innerHTML = `<canvas class="pixel"></canvas><div class="tag"><span class="name"></span><b class="h"></b></div>`;
       el.querySelector('.name').textContent = p.name;
       box.appendChild(el);
-      this.rivalViews.set(p.id, { el, view: new BoardView(el.querySelector('canvas'), { minWide: 12, minTall: 17 }) });
+      this.rivalViews.set(p.id, { el, view: new BoardView(el.querySelector('canvas')) });
     }
   }
 

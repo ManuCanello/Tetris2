@@ -113,12 +113,14 @@ describe('race mode (S5.3)', () => {
 });
 
 describe('survival mode (S5.4)', () => {
-  it('starts with 3 lives and shows the limit line', () => {
+  it('starts with 3 lives and shows no limit line (lives are the only limit)', () => {
     const m = new Match({ mode: 'survival', seed: 1 });
     const me = m.local;
     expect(me.lives).toBe(3);
     expect(me.maxLives).toBe(3);
-    expect(m.overlayFor(me)).toMatchObject({ limitY: 14, limitLabel: t('limit'), dead: false });
+    expect(m.overlayFor(me)).toMatchObject({ dead: false });
+    expect(m.overlayFor(me).limitY).toBeUndefined();
+    expect(m.overlayFor(me).limitLabel).toBeUndefined();
     expect(m.overlayFor(me).goalY).toBeUndefined();
   });
 
@@ -157,25 +159,21 @@ describe('survival mode (S5.4)', () => {
     expect(ends).toHaveLength(1);
   });
 
-  it('staying above the limit for 2 s costs a life and removes the top piece', () => {
+  it('a tall tower never costs lives or pieces: only lost blocks do', () => {
+    // limitHeight was the old limit-line option; it must have no effect anymore.
     const m = new Match({ mode: 'survival', seed: 4, limitHeight: 2 });
     const { toasts } = record(m);
     const me = m.local;
     const removed = [];
+    const lost = [];
     me.board.on('removed', (p) => removed.push(p));
-    let above = null;
-    const hit = runUntil(m, () => {
-      if (above == null && me.board.getTowerHeight() > 2) above = m.elapsed;
-      return toasts.some((x) => x[0] === t('overLimit'));
-    }, 90);
-    expect(hit).toBe(true);
-    // `above` is the end of the first frame over the limit, which already counts.
-    expect(m.elapsed - above).toBeGreaterThanOrEqual(2 - DT - 1e-6);
-    expect(toasts).toContainEqual([t('overLimit'), 'bad', 'me']);
-    expect(me.lives).toBe(2);
-    expect(removed).toHaveLength(1);
-    expect(removed[0].state).toBe('removed');
-    expect(me.board.pieces).not.toContain(removed[0]);
+    me.board.on('lost', (p) => lost.push(p));
+    runUntil(m, () => me.board.getTowerHeight() > 4, 90);
+    run(m, 5);
+    expect(me.board.getTowerHeight()).toBeGreaterThan(2);
+    expect(removed).toHaveLength(0);
+    expect(toasts.some((x) => x[0] === t('overLimit'))).toBe(false);
+    expect(me.lives).toBe(Math.max(0, 3 - lost.length));
   });
 
   it('fall speed rises 10% every 30 s', () => {

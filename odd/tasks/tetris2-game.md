@@ -13,12 +13,14 @@ Stack decided with the user: vanilla JS front built by Vite, Node + `ws` server,
   - S5.1 seven tetrominoes I O T L J S Z; move horizontally, rotate, adjust before drop (§3.1); pieces never clear lines.
   - S5.2 physics: gravity, mass, friction, collisions; towers slide, tilt and collapse (§3.2).
   - S5.3 Race (§2.1): first to reach the goal line wins; lost blocks lose progress.
-  - S5.4 Survival (§2.2): limit line that must not be exceeded, lost blocks penalize, limited lives, last survivor / longest time wins.
+  - S5.4 Survival (§2.2), changed by L12: "En el modo survival, no hay limite, el limite son las vidas." Lost blocks cost lives, limited lives, last survivor / longest time wins.
   - S5.5 Spells (§4): each magic opportunity offers light and dark alternatives; player picks one. Light: Petrify, Ivy, Tower Piece, Auto Build (5 stone pieces auto-placed), Extra Life (heart, max 3), Undo. Dark: Large, Mystery, Slow Down, Fast Brick (5), Ice Brick (4), Auto Rotate, No Rotate, Bubble, Ghosts, Mist, Grass, plus Super and Super Duper combos (§4.3).
   - S5.6 1-3 bot rivals on screen.
   - S5.7 online rooms over WebSocket, up to 4 players, Race and Survival (§5.2).
 - S6: server stack — user answer "Node + Vite + ws (recomendado)" (replaces "Pense usar next js para el server").
 - S7: visual style — user answer "estilo pixel art".
+- S9 (L12): "Ajustar la camara. La camara debera verse mas de lejos, y debera subir con la torre, no con debe seguir la pieza."
+- S10 (L12): "En el modo mobile, los rivales debern verse en cuadros pequeños arriba a la derecha, en orden vertical, como opacos, de manea diminuta"
 - S8: UI language — user answer "Ambos (i18n)" (Spanish and English with selector).
 
 Out of v1 scope (not requested for the first delivery): Puzzle, Wizard Trials (50), tournaments, cosmetics/DLC, same-device local multiplayer.
@@ -36,6 +38,7 @@ Out of v1 scope (not requested for the first delivery): Puzzle, Wizard Trials (5
 - [x] T9a (S5.5, S5.6) Match integration: magic opportunities/offers/casting, bots driven by Bot, Auto Build driver, mist/grass overlays from snapshot.fx, remote-spell hooks — worker — surfaces: client/src/game/match.js, test/match.test.js
 - [x] T9b (S5.7) Online client: ws client, lobby UI wiring, online match session, protocol hardening (L7) — worker — surfaces: client/src/net.js, client/src/online.js, client/src/main.js, client/index.html, shared/protocol.js, server/**, test/online.test.js, test/server.test.js
 - [x] T10 (S7, L5) NES-style visual redesign — inline — commit 299c8c1
+- [x] T11 (S9, S10, S5.4) Camera follows tower zoomed out; survival without limit line; mobile tiny translucent rivals top-right — inline
 
 Delivery strategy: ask-on-risk. Forecast > 400 authored lines; slice boundaries are recorded per commit.
 
@@ -62,4 +65,6 @@ Delivery strategy: ask-on-risk. Forecast > 400 authored lines; slice boundaries 
 - L9 evidence: T9b 82588e9 (online+server 37 tests), T9a c7e232e (match 24 tests), full suite 117 passed (~2.5 s). Browser QA: 3-bot race with magic offers, bot spells (mist, auto build) and result overlay; online QA browser host + Node peer: join, start, state relay, remote Large applied (scale 1.6, toast), server-decided ended + overlay. Production server: build + npm start serve /, manifest, sw.js, icons, /ws welcome.
 - L10 defect found in QA and fixed (af3ec8d, test-first): production server crashed (unhandled ECONNRESET) when a foreign upgrade path (/wsx) was reset by the client; now destroyed via rejectOtherUpgrades (prod only). Tuning 3020f80: easy/normal bots slower and no soft drop (they reached the race goal in 18 s); result ranking no longer double-numbered.
 - L11 known follow-ups: bot towers collapse often over long games (planner stability heuristic); native review of the server commits blocked until models are assigned to review-risk/resilience/reliability; real-device mobile/touch check and offline PWA install not exercised in this session.
+- L12 (user, verbatim): "Ajustar la camara. La camara debera verse mas de lejos, y debera subir con la torre, no con debe seguir la pieza. En el modo survival, no hay limite, el limite son las vidas. En el modo mobile, los rivales debern verse en cuadros pequeños arriba a la derecha, en orden vertical, como opacos, de manea diminuta"
 
+- L13 evidence T11: survival limit rule removed test-first (2 RED -> GREEN, 117 tests); camera now targets tower height + spawn gap only, zoomed out (minWide 20, minTall 28); browser-checked desktop and a 390x844 mobile viewport (rivals 46px wide, stacked top-right, opacity 0.55).

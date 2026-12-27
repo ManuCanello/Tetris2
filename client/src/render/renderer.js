@@ -3,10 +3,13 @@
 import { PPB, tile, frame, initSprites, SPRITES, drawText } from './pixel.js';
 import { SHAPES, centeredCells } from '../game/pieces.js';
 
+// Mirrors SPAWN_GAP in game/board.js (pieces spawn this far above the tower top).
+const SPAWN_ABOVE_TOWER = 9;
+
 export class BoardView {
-  // minWide/minTall: the view always shows at least this many blocks, so the
-  // spawn point and the tower top fit together on any aspect ratio.
-  constructor(canvas, { minWide = 14, minTall = 17 } = {}) {
+  // minWide/minTall: the view always shows at least this many blocks (zoomed
+  // out), so the spawn point and a good part of the tower fit on any aspect ratio.
+  constructor(canvas, { minWide = 20, minTall = 28 } = {}) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.minWide = minWide;
@@ -47,9 +50,9 @@ export class BoardView {
     const g = this.ctx;
     g.imageSmoothingEnabled = false;
     const visible = this.H / PPB;
-    const active = snap.pieces.find((p) => p.active);
-    let target = Math.max(visible - 1.5, snap.height + visible * 0.55);
-    if (active) target = Math.max(target, active.y + 3);
+    // The camera rises with the tower, never with the falling piece: its top edge
+    // sits a little above the spawn point (tower top + SPAWN_GAP in board.js).
+    const target = Math.max(visible - 1.5, snap.height + SPAWN_ABOVE_TOWER + 2.5);
     this.camTop = this.camTop == null ? target : this.camTop + (target - this.camTop) * Math.min(1, dt * 4);
 
     // NES well: plain black
@@ -57,7 +60,6 @@ export class BoardView {
     g.fillRect(0, 0, this.W, this.H);
 
     if (overlay.goalY != null) this._line(overlay.goalY, '#f8b800', overlay.goalLabel);
-    if (overlay.limitY != null) this._line(overlay.limitY, '#f83800', overlay.limitLabel);
 
     this._platform(snap.platformWidth);
     for (const e of snap.extras || []) this._extra(e);

@@ -1,5 +1,5 @@
 // A match groups every player's tower and applies the game-mode rules
-// (Race: reach and hold the goal line; Survival: lives, limit line, speed-up),
+// (Race: reach and hold the goal line; Survival: lives are the only limit, speed-up),
 // hands out magic offers, drives bots and Auto Build pieces, and exposes the
 // online hooks (castRemote, localState, localResult, finishOnline).
 import { AABB, Vec2 } from 'planck';
@@ -10,7 +10,6 @@ import { mulberry32 } from '../../../shared/rng.js';
 import { t } from '../i18n.js';
 
 export const GOAL_HOLD = 3; // seconds the tower must stay settled at the goal
-export const LIMIT_HOLD = 2; // seconds above the limit before losing a life
 export const MAX_LIVES = 3;
 export const SPEEDUP_PERIOD = 30; // survival: +10 % fall speed every period
 export const SPEEDUP_STEP = 0.1;
@@ -32,7 +31,6 @@ export class Match {
     seed = 1,
     players = [{ id: 'me', name: 'You', type: 'local' }],
     goalHeight = 20,
-    limitHeight = 14,
     online = false,
   } = {}) {
     this.online = !!online;
@@ -41,7 +39,6 @@ export class Match {
     this.mode = mode;
     this.seed = seed;
     this.goalHeight = goalHeight;
-    this.limitHeight = limitHeight;
     this.elapsed = 0;
     this.over = false;
     this.listeners = {};
@@ -58,7 +55,6 @@ export class Match {
         finishTime: null,
         outTime: null,
         goalTimer: 0,
-        limitTimer: 0,
         landedCount: 0,
         offer: null,
         magicDelay: null,
@@ -117,8 +113,8 @@ export class Match {
       p.height = p.board.getTowerHeight();
       p.snapshot = p.board.snapshot();
       if (p.status !== 'playing') continue;
+      // Survival has no height limit: only lost blocks (lives) matter.
       if (this.mode === 'race') this._raceRules(p, dt);
-      else this._survivalRules(p, dt);
     }
     if (this.online) this._onlineSync();
     else this._checkEnd();
@@ -312,20 +308,6 @@ export class Match {
     }
   }
 
-  _survivalRules(p, dt) {
-    if (p.height <= this.limitHeight) {
-      p.limitTimer = 0;
-      return;
-    }
-    p.limitTimer += dt;
-    if (p.limitTimer < LIMIT_HOLD - 1e-9) return;
-    p.limitTimer = 0;
-    const top = this._topPiece(p.board);
-    if (top) p.board.removePiece(top, 'removed');
-    this.toast(t('overLimit'), 'bad', p.id);
-    this._loseLife(p);
-  }
-
   _onLost(p) {
     if (this.over || p.status !== 'playing') return;
     if (this.mode === 'survival') {
@@ -347,21 +329,6 @@ export class Match {
       if (p.board.active) p.board.removePiece(p.board.active, 'removed');
     }
     this.toast(t('eliminated'), 'bad', p.id);
-  }
-
-  // Placed piece whose highest point is the tower top.
-  _topPiece(board) {
-    let best = null;
-    let bestTop = -Infinity;
-    for (const p of board.placedOrder) {
-      if (p.state !== 'placed') continue;
-      const y = pieceTop(p);
-      if (y > bestTop) {
-        bestTop = y;
-        best = p;
-      }
-    }
-    return best;
   }
 
   _checkEnd() {
@@ -435,9 +402,6 @@ export class Match {
     if (this.mode === 'race') {
       o.goalY = this.goalHeight;
       o.goalLabel = t('goal');
-    } else {
-      o.limitY = this.limitHeight;
-      o.limitLabel = t('limit');
     }
     // Snapshot fx works for local, bot and remote boards alike.
     const fx = player?.snapshot?.fx;
@@ -458,13 +422,3 @@ export class Match {
   }
 }
 
-function pieceTop(piece) {
-  const xf = piece.body.getTransform();
-  let top = -Infinity;
-  const aabb = new AABB();
-  for (let f = piece.body.getFixtureList(); f; f = f.getNext()) {
-    f.getShape().computeAABB(aabb, xf, 0);
-    top = Math.max(top, aabb.upperBound.y);
-  }
-  return top;
-}

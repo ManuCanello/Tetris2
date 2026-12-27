@@ -212,13 +212,21 @@ input:focus { border-color: var(--blue-light); }
 }
 #result-ranking { list-style: none; text-align: left; margin: 0; padding-left: 0; font-size: 10px; line-height: 2; }
 
-/* Mobile / portrait: rivals become a short strip on top */
+/* Mobile / portrait: the player's well fills the screen; rivals shrink to tiny
+   translucent boxes stacked vertically at the top right (below NEXT / pause). */
 @media (max-width: 760px), (orientation: portrait) {
   :root { --frame: 8px; }
   .arena { flex-direction: column; }
   .main-wrap { order: 0; }
-  .rivals { flex: 0 0 22vh; order: -1; }
-  .rival .tag { font-size: 7px; padding: 3px; border-width: 2px; }
+  .rivals {
+    position: absolute; z-index: 2;
+    top: calc(var(--frame) + 128px); right: calc(var(--frame) + 6px);
+    flex-direction: column; gap: 4px; width: 46px;
+    opacity: 0.55; pointer-events: none;
+  }
+  .rival { flex: none; height: 70px; box-shadow: 0 0 0 1px var(--blue-dark), 0 0 0 2px var(--white); }
+  .rival .tag { left: 0; right: 0; top: auto; bottom: 0; padding: 1px 2px; border: 0; font-size: 5px; background: rgba(0, 0, 0, 0.7); }
+  .rival .tag .name { overflow: hidden; white-space: nowrap; text-overflow: clip; }
   .hud { font-size: 8px; }
   .spell { min-width: 110px; padding: 8px; }
 }

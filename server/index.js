@@ -43,5 +43,5 @@ const server = http.createServer((req, res) => {
   createReadStream(file).pipe(res);
 });
 
-attachGameServer(server);
+attachGameServer(server, { rejectOtherUpgrades: true });
 server.listen(PORT, () => console.log(`tetris2 listening on http://localhost:${PORT}`));

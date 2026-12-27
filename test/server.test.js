@@ -365,3 +365,33 @@ describe('ws integration', () => {
     expect(wss.clients.size).toBe(1);
   }, 10000);
 });
+
+describe('foreign upgrade paths (production server)', () => {
+  it('destroys non-/ws upgrades when rejectOtherUpgrades is set, and a client reset does not throw', async () => {
+    const { default: httpMod } = await import('node:http');
+    const { default: net } = await import('node:net');
+    const { attachGameServer: attach } = await import('../server/ws.js');
+    const srv = httpMod.createServer();
+    const wss = attach(srv, { rejectOtherUpgrades: true });
+    await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+    const port = srv.address().port;
+    const uncaught = [];
+    const onErr = (e) => uncaught.push(e);
+    process.on('uncaughtException', onErr);
+    const closed = await new Promise((resolve) => {
+      const sock = net.connect(port, '127.0.0.1', () => {
+        sock.write('GET /wsx HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n' +
+          'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n');
+      });
+      sock.on('error', () => {});
+      sock.on('close', () => resolve(true));
+      setTimeout(() => { sock.resetAndDestroy?.(); resolve(false); }, 1000);
+    });
+    await new Promise((r) => setTimeout(r, 100));
+    process.off('uncaughtException', onErr);
+    expect(closed).toBe(true); // the server closed the foreign upgrade itself
+    expect(uncaught).toEqual([]);
+    wss.close();
+    srv.close();
+  });
+});

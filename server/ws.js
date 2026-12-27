@@ -12,11 +12,21 @@ export function isGamePath(url) {
   return (q === -1 ? url : url.slice(0, q)) === WS_PATH;
 }
 
-export function attachGameServer(httpServer, { lobby = createLobby(), heartbeatMs = HEARTBEAT_MS } = {}) {
+// rejectOtherUpgrades: set by the production server, where nothing else handles
+// upgrades; a foreign upgrade left open would hang and its socket errors would be
+// unhandled (crashing the process). Vite dev keeps it off so HMR sockets survive.
+export function attachGameServer(
+  httpServer,
+  { lobby = createLobby(), heartbeatMs = HEARTBEAT_MS, rejectOtherUpgrades = false } = {},
+) {
   // maxPayload leaves headroom for multi-byte characters; the protocol enforces 64 KB of text.
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_RAW_BYTES * 4 });
   httpServer.on('upgrade', (req, socket, head) => {
-    if (!isGamePath(req.url)) return; // leave Vite HMR (and any other) sockets alone
+    socket.on('error', () => { /* client resets must never crash the server */ });
+    if (!isGamePath(req.url)) {
+      if (rejectOtherUpgrades) socket.destroy();
+      return; // otherwise leave Vite HMR (and any other) sockets alone
+    }
     wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
   });
 

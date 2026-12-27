@@ -73,9 +73,9 @@ export function validateClientMessage(m) {
       if (!isId(m.target) || !SPELL_IDS.includes(m.spell)) return BAD;
       return { ok: true, msg: { t: m.t, target: m.target, spell: m.spell } };
     case MSG.RESULT:
-      if (!RESULT_STATUSES.includes(m.status) || !isNum(m.time)) return BAD;
+      if (!RESULT_STATUSES.includes(m.status) || !inRange(m.time, 0, Number.MAX_VALUE)) return BAD;
       // score is optional (Puzzle only); when present it must be in range.
-      if (m.score !== undefined && !inRange(m.score, -MAX_SCORE, MAX_SCORE)) return BAD;
+      if (m.score !== undefined && (!Number.isInteger(m.score) || !inRange(m.score, -MAX_SCORE, MAX_SCORE))) return BAD;
       return {
         ok: true,
         msg: m.score === undefined

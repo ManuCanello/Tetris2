@@ -442,3 +442,16 @@ describe('foreign upgrade paths (production server)', () => {
     srv.close();
   });
 });
+
+describe('result hardening (verifier advisories, S23.5)', () => {
+  it('rejects fractional scores and negative times; keeps valid ones', () => {
+    for (const score of [3.5, 1e-9, -0.5]) {
+      expect(validateClientMessage({ t: 'result', status: 'finished', time: 1, score }).ok).toBe(false);
+    }
+    for (const time of [-1, -1e300]) {
+      expect(validateClientMessage({ t: 'result', status: 'finished', time }).ok).toBe(false);
+    }
+    expect(validateClientMessage({ t: 'result', status: 'finished', time: 0, score: -3 }).ok).toBe(true);
+    expect(validateClientMessage({ t: 'result', status: 'out', time: 12.3 }).ok).toBe(true);
+  });
+});

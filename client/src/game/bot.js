@@ -1,0 +1,299 @@
+// Bot rivals: a placement planner that scores candidate drops without
+// stepping physics, and a controller that drives a Board with human-like
+// reaction delays. Uses only the Board public API and read-only world queries.
+import { Vec2, Box, AABB, Transform, testOverlap } from 'planck';
+
+export const REACTION = { easy: 0.35, normal: 0.18, hard: 0.08 };
+const EASY_ERROR_CHANCE = 0.3;
+const SWEEP_STEP = 0.25;
+const REFINE_ITERS = 6;
+const FALL_FLOOR = -1.5; // a piece bottom below this has missed the platform
+const SURFACE_EPS = 0.08;
+// Sweep boxes are slightly larger than canPlace's inset boxes: a falling box
+// that is flush with a neighbour catches on its top corner, so flush counts.
+const SWEEP_SHRINK = 0.005;
+const IDENTITY = new Transform(Vec2(0, 0), 0);
+
+export const DEFAULT_WEIGHTS = {
+  top: 1.0, // resulting piece top
+  maxTop: 0.4, // resulting overall surface top
+  holes: 3.0, // gap area under the piece
+  bump: 0.5, // surface roughness
+  centre: 0.3, // distance from the platform centre
+  outside: 60, // per cell sticking out of the platform
+  air: 200, // piece misses everything below it
+  unstable: 8, // centroid outside the supported span (tips over)
+  overhang: 0.8, // per column floating above a gap
+  margin: 0.15, // centroid must sit this far inside the supported span
+  rot: 0.01, // tie-break: fewer rotations
+};
+
+// Axis-aligned cell boxes of `piece` at (x, y, angle), world coordinates.
+function cellBoxes(piece, x, y, angle) {
+  const c = Math.round(Math.cos(angle));
+  const s = Math.round(Math.sin(angle));
+  const k = piece.scale || 1;
+  return piece.cells.map(([cx, cy]) => ({
+    x: x + (cx * c - cy * s) * k,
+    y: y + (cx * s + cy * c) * k,
+    h: 0.5 * k,
+  }));
+}
+
+// First surface hit straight below (x, fromY), ignoring the active piece and sensors.
+function surfaceBelow(board, x, fromY, ignore) {
+  let hitY = null;
+  board.world.rayCast(Vec2(x, fromY), Vec2(x, FALL_FLOOR - 10), (fixture, point, _n, fraction) => {
+    if (fixture.isSensor() || fixture.getBody() === ignore) return -1;
+    hitY = point.y;
+    return fraction;
+  });
+  return hitY;
+}
+
+function heightProfile(board, ignore, fromY) {
+  const half = board.platformWidth / 2;
+  const xs = [];
+  for (let x = -half + 0.25; x < half; x += 0.5) xs.push(x);
+  return xs.map((x) => ({ x, h: Math.max(0, surfaceBelow(board, x, fromY, ignore) ?? 0) }));
+}
+
+// Read-only overlap test of the virtual piece against the world.
+function fits(board, piece, x, y, angle) {
+  const aabb = new AABB();
+  for (const b of cellBoxes(piece, x, y, angle)) {
+    const shape = Box(b.h - SWEEP_SHRINK, b.h - SWEEP_SHRINK, Vec2(b.x, b.y), 0);
+    shape.computeAABB(aabb, IDENTITY, 0);
+    let hit = false;
+    board.world.queryAABB(aabb, (fixture) => {
+      const body = fixture.getBody();
+      if (body === piece.body || fixture.isSensor()) return true;
+      if (testOverlap(shape, 0, fixture.getShape(), 0, IDENTITY, body.getTransform())) {
+        hit = true;
+        return false;
+      }
+      return true;
+    });
+    if (hit) return false;
+  }
+  return true;
+}
+
+// Lowest y the piece can fall to at column x, sweeping downward.
+function dropY(board, piece, x, startY, angle) {
+  if (!board.canPlace(piece, Vec2(x, startY), angle)) return null;
+  let ok = startY;
+  let y = startY;
+  for (;;) {
+    y -= SWEEP_STEP;
+    if (y < FALL_FLOOR - 4) return { y: ok, air: true };
+    if (!fits(board, piece, x, y, angle)) break;
+    ok = y;
+  }
+  let lo = y;
+  for (let i = 0; i < REFINE_ITERS; i++) {
+    const mid = (lo + ok) / 2;
+    if (fits(board, piece, x, mid, angle)) ok = mid;
+    else lo = mid;
+  }
+  return { y: ok, air: false };
+}
+
+function scoreDrop(board, piece, x, y, angle, profile, W) {
+  const boxes = cellBoxes(piece, x, y, angle);
+  const half = board.platformWidth / 2;
+  let top = -Infinity;
+  let outside = 0;
+  const cols = new Map(); // column x -> lowest bottom
+  for (const b of boxes) {
+    top = Math.max(top, b.y + b.h);
+    if (Math.abs(b.x) + b.h > half + 0.01) outside++;
+    const key = Math.round(b.x * 4) / 4;
+    const col = cols.get(key);
+    if (!col || b.y - b.h < col.bottom) cols.set(key, { x: b.x, h: b.h, bottom: b.y - b.h });
+  }
+  let holes = 0;
+  let supported = false;
+  let overhang = 0;
+  let supLo = Infinity;
+  let supHi = -Infinity;
+  for (const col of cols.values()) {
+    let gap = Infinity;
+    for (const dx of [-0.6, 0, 0.6]) {
+      // Start inside the virtual cell: the support may overlap its bottom by the
+      // canPlace inset, and rays starting inside a fixture do not report it.
+      const hit = surfaceBelow(board, col.x + dx * col.h, col.bottom + 0.5 * col.h, piece.body);
+      if (hit !== null && hit > FALL_FLOOR) gap = Math.min(gap, Math.max(0, col.bottom - hit));
+    }
+    if (gap === Infinity) {
+      holes += 4; // nothing at all under this column
+      continue;
+    }
+    if (gap < SURFACE_EPS) {
+      supported = true;
+      supLo = Math.min(supLo, col.x - col.h);
+      supHi = Math.max(supHi, col.x + col.h);
+    } else {
+      overhang++;
+      holes += gap * 2 * col.h;
+    }
+  }
+  const cx = boxes.reduce((sum, b) => sum + b.x, 0) / boxes.length;
+  const unstable = supported && (cx < supLo + W.margin || cx > supHi - W.margin);
+  const after = profile.map((p) => {
+    let h = p.h;
+    for (const b of boxes) if (Math.abs(p.x - b.x) < b.h) h = Math.max(h, b.y + b.h);
+    return h;
+  });
+  // Pad with the void beyond the edges so edge stacking is not a free flat side.
+  const padded = [0, ...after, 0];
+  let bump = 0;
+  for (let i = 1; i < padded.length; i++) bump += Math.abs(padded[i] - padded[i - 1]);
+  const maxTop = Math.max(...after);
+  const air = !supported || bottomOf(boxes) < FALL_FLOOR + 0.5;
+  const features = { top, maxTop, holes, bump, outside, overhang, unstable, air };
+  const score = -(
+    W.top * top +
+    W.maxTop * maxTop +
+    W.holes * holes +
+    W.bump * bump +
+    W.centre * Math.abs(x) +
+    W.outside * outside +
+    W.overhang * overhang +
+    (unstable ? W.unstable : 0) +
+    (air ? W.air : 0)
+  );
+  return { score, features };
+}
+
+function bottomOf(boxes) {
+  return Math.min(...boxes.map((b) => b.y - b.h));
+}
+
+// Every reachable drop {x, y, rotations, score, features} for the active
+// piece, scored; never mutates the board. `weights` overrides DEFAULT_WEIGHTS.
+export function evaluatePlacements(board, { weights } = {}) {
+  const W = weights ? { ...DEFAULT_WEIGHTS, ...weights } : DEFAULT_WEIGHTS;
+  const piece = board.active;
+  if (!piece || !piece.body) return [];
+  const pos = piece.body.getPosition();
+  const angle0 = piece.body.getAngle();
+  const extent = 2.5 * (piece.scale || 1);
+  const towerTop = Math.max(board.getTowerHeight(), 0);
+  const startY = Math.max(pos.y, towerTop + extent + 0.5);
+  const fromY = startY + extent + 5;
+  const profile = heightProfile(board, piece.body, fromY);
+  const reach = board.platformWidth / 2 + 2;
+  const maxRot = piece.mods && piece.mods.noRotate ? 0 : 3;
+  // Targets are whole half-steps away from the current x so moves land exactly.
+  const kMin = Math.ceil((-reach - pos.x) * 2 - 1e-9);
+  const kMax = Math.floor((reach - pos.x) * 2 + 1e-9);
+  const out = [];
+  for (let r = 0; r <= maxRot; r++) {
+    const angle = angle0 + (r * Math.PI) / 2;
+    for (let k = kMin; k <= kMax; k++) {
+      const x = pos.x + k * 0.5;
+      const drop = dropY(board, piece, x, startY, angle);
+      if (!drop) continue;
+      const { score, features } = drop.air
+        ? { score: -1e6, features: { air: true } }
+        : scoreDrop(board, piece, x, drop.y, angle, profile, W);
+      out.push({ x, y: drop.y, rotations: r, score: score - W.rot * r, features });
+    }
+  }
+  return out;
+}
+
+// Best {x, y, rotations, score} for the active piece; never mutates the board.
+export function planPlacement(board, opts = {}) {
+  const piece = board.active;
+  if (!piece || !piece.body) return null;
+  let best = null;
+  for (const c of evaluatePlacements(board, opts)) {
+    if (!best || c.score > best.score) best = c;
+  }
+  if (!best) return { x: piece.body.getPosition().x, y: null, rotations: 0, score: -Infinity };
+  return { x: best.x, y: best.y, rotations: best.rotations, score: best.score };
+}
+
+export class Bot {
+  constructor(board, { level = 'normal', rand = Math.random, weights } = {}) {
+    this.board = board;
+    this.weights = weights;
+    this.level = REACTION[level] ? level : 'normal';
+    this.delay = REACTION[this.level];
+    this.rand = rand;
+    this.piece = null;
+    this.plan = null;
+    this.rotLeft = 0;
+    this.timer = 0;
+    this.blocked = 0;
+    this.aligned = false;
+  }
+
+  _newPiece(piece) {
+    const board = this.board;
+    this.piece = piece;
+    this.timer = 0;
+    this.blocked = 0;
+    this.aligned = false;
+    board.setSoftDrop(false);
+    const plan = planPlacement(board, { weights: this.weights }) || {
+      x: 0,
+      rotations: 0,
+      score: 0,
+    };
+    if (this.level === 'easy' && this.rand() < EASY_ERROR_CHANCE) {
+      const off = this.rand() < 0.5 ? 0.5 : 1;
+      plan.x += this.rand() < 0.5 ? -off : off;
+    }
+    this.plan = plan;
+    this.rotLeft = plan.rotations;
+  }
+
+  update(dt) {
+    const board = this.board;
+    const a = board.active;
+    if (board.frozen || !a) {
+      if (this.piece) board.setSoftDrop(false);
+      this.piece = null;
+      return;
+    }
+    if (a !== this.piece) this._newPiece(a);
+    if (this.aligned) return;
+    this.timer += dt;
+    if (this.timer + 1e-9 < this.delay) return;
+    this.timer = 0;
+    this._act(a);
+  }
+
+  _act(a) {
+    const board = this.board;
+    if (this.rotLeft > 0) {
+      if (board.rotate(1)) this.rotLeft--;
+      else this.rotLeft = 0; // chained or no room: give up on rotating
+      return;
+    }
+    const dx = this.plan.x - a.body.getPosition().x;
+    if (Math.abs(dx) > 0.25 && this.blocked < 2) {
+      if (board.move(Math.sign(dx))) this.blocked = 0;
+      else this.blocked++;
+      return;
+    }
+    this.aligned = true;
+    if (this.level !== 'easy') board.setSoftDrop(true);
+  }
+
+  // Pick 0 (light) or 1 (dark) from a [light, dark] offer; -1 when none.
+  // ctx: { myHeight, rivalHeight, lives } (all optional).
+  chooseMagic(offer, ctx = {}) {
+    if (!offer || !offer.length) return -1;
+    if (offer.length < 2 || offer[1] == null) return 0;
+    if (ctx.lives === 1 && offer[0] === 'extraLife') return 0;
+    if (ctx.myHeight != null && ctx.rivalHeight != null) {
+      return ctx.myHeight >= ctx.rivalHeight ? 1 : 0; // ahead: attack; behind: build
+    }
+    if (this.magicPick == null) this.magicPick = this.rand() < 0.5 ? 1 : 0;
+    return this.magicPick;
+  }
+}

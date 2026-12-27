@@ -1,0 +1,127 @@
+import { describe, it, expect } from 'vitest';
+import { mulberry32, createBag } from '../shared/rng.js';
+import { KINDS, SHAPES } from '../client/src/game/pieces.js';
+import { Board, DT } from '../client/src/game/board.js';
+
+function runUntil(board, cond, maxSeconds = 20) {
+  for (let t = 0; t < maxSeconds; t += DT) {
+    board.step(DT);
+    if (cond()) return true;
+  }
+  return false;
+}
+
+function settle(board, seconds = 2) {
+  for (let t = 0; t < seconds; t += DT) board.step(DT);
+}
+
+describe('pieces and rng', () => {
+  it('defines the seven classic tetrominoes with four distinct cells each', () => {
+    expect(KINDS).toEqual(['I', 'O', 'T', 'L', 'J', 'S', 'Z']);
+    for (const k of KINDS) {
+      const keys = new Set(SHAPES[k].map((c) => c.join(',')));
+      expect(keys.size).toBe(4);
+    }
+  });
+
+  it('7-bag is deterministic per seed and every bag holds each kind once', () => {
+    const a = createBag(KINDS, mulberry32(42));
+    const b = createBag(KINDS, mulberry32(42));
+    const seqA = Array.from({ length: 21 }, a);
+    const seqB = Array.from({ length: 21 }, b);
+    expect(seqA).toEqual(seqB);
+    for (let i = 0; i < 21; i += 7) {
+      expect(seqA.slice(i, i + 7).sort()).toEqual([...KINDS].sort());
+    }
+  });
+});
+
+describe('board physics core', () => {
+  it('spawns an active piece above the platform with a preview of the next one', () => {
+    const board = new Board({ seed: 1 });
+    board.step(DT);
+    expect(board.active).toBeTruthy();
+    expect(KINDS).toContain(board.active.kind);
+    expect(KINDS).toContain(board.nextKind);
+    expect(board.active.body.getPosition().y).toBeGreaterThan(4);
+  });
+
+  it('the active piece falls at a controlled speed, lands, becomes placed and the next piece spawns', () => {
+    const board = new Board({ seed: 3 });
+    board.step(DT);
+    const first = board.active;
+    const landed = [];
+    board.on('landed', (p) => landed.push(p));
+    expect(runUntil(board, () => landed.length === 1)).toBe(true);
+    expect(landed[0]).toBe(first);
+    expect(first.state).toBe('placed');
+    expect(runUntil(board, () => board.active && board.active !== first, 2)).toBe(true);
+    settle(board);
+    expect(board.getTowerHeight()).toBeGreaterThan(0.9);
+    expect(board.getTowerHeight()).toBeLessThan(4.1);
+  });
+
+  it('moves horizontally in half-block steps and rotates by 90 degrees', () => {
+    const board = new Board({ seed: 5 });
+    board.step(DT);
+    const body = board.active.body;
+    const x0 = body.getPosition().x;
+    expect(board.move(-1)).toBe(true);
+    expect(body.getPosition().x).toBeCloseTo(x0 - 0.5, 5);
+    expect(board.move(1)).toBe(true);
+    expect(body.getPosition().x).toBeCloseTo(x0, 5);
+    const a0 = body.getAngle();
+    expect(board.rotate()).toBe(true);
+    expect(body.getAngle()).toBeCloseTo(a0 + Math.PI / 2, 5);
+  });
+
+  it('refuses rotation when the piece is chained (noRotate)', () => {
+    const board = new Board({ seed: 5 });
+    board.step(DT);
+    board.active.mods.noRotate = true;
+    const a0 = board.active.body.getAngle();
+    expect(board.rotate()).toBe(false);
+    expect(board.active.body.getAngle()).toBe(a0);
+  });
+
+  it('blocks horizontal moves into an existing block', () => {
+    const board = new Board({ seed: 7 });
+    board.step(DT);
+    // Drop the first piece, then park the next one right beside it at the same height.
+    const first = board.active;
+    runUntil(board, () => first.state === 'placed');
+    settle(board);
+    const second = board.active;
+    const top = board.getTowerHeight();
+    const fp = first.body.getPosition();
+    second.body.setPosition({ x: fp.x + 6, y: fp.y });
+    let moves = 0;
+    while (moves < 30 && board.move(-1)) moves++;
+    expect(moves).toBeLessThan(30);
+    expect(second.state).toBe('active');
+    expect(top).toBeGreaterThan(0);
+  });
+
+  it('a piece dropped beside the platform is lost and removed', () => {
+    const board = new Board({ seed: 9, platformWidth: 6 });
+    board.step(DT);
+    const lost = [];
+    board.on('lost', (p) => lost.push(p));
+    const piece = board.active;
+    piece.body.setPosition({ x: 12, y: piece.body.getPosition().y });
+    expect(runUntil(board, () => lost.length === 1, 30)).toBe(true);
+    expect(lost[0]).toBe(piece);
+    expect(piece.state).toBe('lost');
+    expect(board.pieces).not.toContain(piece);
+  });
+
+  it('stacks pieces into a tower whose height grows', () => {
+    const board = new Board({ seed: 11, platformWidth: 8 });
+    board.step(DT);
+    let placed = 0;
+    board.on('landed', () => placed++);
+    runUntil(board, () => placed >= 6, 60);
+    settle(board, 3);
+    expect(board.getTowerHeight()).toBeGreaterThan(2);
+  });
+});

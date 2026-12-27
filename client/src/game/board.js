@@ -1,0 +1,362 @@
+// One player's tower: a planck world with a platform, the controlled active
+// piece and every placed piece. Renderer-agnostic so it runs in Node tests,
+// for bots and for the local player alike.
+import { World, Vec2, Box, Transform, AABB, testOverlap, WeldJoint } from 'planck';
+import { KINDS, cellsOf, centeredCells } from './pieces.js';
+import { mulberry32, createBag } from '../../../shared/rng.js';
+
+export const DT = 1 / 60;
+export const GRAVITY = -20;
+export const BASE_FALL_SPEED = 3; // blocks per second
+export const SOFT_DROP_MULT = 5;
+export const FAST_BRICK_MULT = 3;
+export const BALLOON_MULT = 0.3;
+export const SPAWN_GAP = 9; // blocks above the tower top
+export const SPAWN_DELAY = 0.35;
+export const LOST_Y = -8;
+export const FRICTION = 0.7;
+export const ICE_FRICTION = 0.02;
+const CHECK_INSET = 0.04; // move/rotate checks ignore pieces that merely touch
+const KICKS = [0, -0.5, 0.5, -1, 1];
+const AUTO_ROTATE_PERIOD = 0.7;
+const MAX_TICKS_PER_STEP = 5;
+
+export class Board {
+  constructor({ seed = 1, platformWidth = 6, fallSpeed = BASE_FALL_SPEED } = {}) {
+    this.seed = seed;
+    this.rand = mulberry32(seed ^ 0x51ed270b);
+    this.draw = createBag(KINDS, mulberry32(seed));
+    this.platformWidth = platformWidth;
+    this.fallSpeed = fallSpeed;
+    this.world = new World({ gravity: Vec2(0, GRAVITY) });
+    this.platform = this.world.createBody({ type: 'static', position: Vec2(0, -0.5) });
+    this.platform.createFixture(Box(platformWidth / 2, 0.5), { friction: 0.9 });
+    this.platform.setUserData({ platform: true });
+
+    this.pieces = []; // every piece still in the world, active one included
+    this.active = null;
+    this.lastPlaced = null;
+    this.placedOrder = []; // placed pieces, oldest first (Undo / Bubble / Ghosts)
+    this.nextKind = this.draw();
+    this.softDrop = false;
+    this.spawnTimer = 0;
+    this.acc = 0;
+    this.time = 0;
+    this.idSeq = 0;
+    this.frozen = false; // no more spawns (game over / finished)
+    // Counters for "next N pieces" modifiers set by spells.
+    this.upcoming = { fast: 0, ice: 0, auto: 0 };
+    this.pendingMods = {}; // mods applied to the next spawned piece only
+    this.effects = []; // { update(board, dt) -> boolean keep, render? }
+    this.extras = []; // static platforms, hearts... { body, kind }
+    this.listeners = {};
+    this.world.on('begin-contact', (c) => this._onContact(c));
+  }
+
+  on(event, fn) {
+    (this.listeners[event] ||= []).push(fn);
+    return () => (this.listeners[event] = this.listeners[event].filter((f) => f !== fn));
+  }
+
+  emit(event, ...args) {
+    for (const fn of this.listeners[event] || []) fn(...args);
+  }
+
+  // ---- simulation -------------------------------------------------------
+
+  step(dt) {
+    this.acc = Math.min(this.acc + dt, DT * MAX_TICKS_PER_STEP);
+    while (this.acc >= DT - 1e-9) {
+      this.acc -= DT;
+      this._tick();
+    }
+  }
+
+  _tick() {
+    this.time += DT;
+    if (!this.active && !this.frozen) {
+      this.spawnTimer -= DT;
+      if (this.spawnTimer <= 0) this.spawn();
+    }
+    const a = this.active;
+    if (a) {
+      if (a.mods.autoRotate) {
+        a.autoRotateTimer = (a.autoRotateTimer || 0) + DT;
+        if (a.autoRotateTimer >= AUTO_ROTATE_PERIOD) {
+          a.autoRotateTimer = 0;
+          this._rotate(1, true);
+        }
+      }
+      a.body.setLinearVelocity(Vec2(0, -this.activeFallSpeed()));
+      a.body.setAngularVelocity(0);
+    }
+    this.world.step(DT, 8, 3);
+    if (this.active && this.active.landed) this._release(this.active);
+    this.effects = this.effects.filter((e) => e.update(this, DT) !== false);
+    for (const p of this.pieces.slice()) {
+      if (p.body.getPosition().y < LOST_Y) this.removePiece(p, 'lost');
+    }
+    this.emit('tick', DT);
+  }
+
+  activeFallSpeed() {
+    const a = this.active;
+    if (!a) return 0;
+    let v = this.fallSpeed;
+    if (a.mods.fast) v *= FAST_BRICK_MULT;
+    if (a.mods.balloon) return v * BALLOON_MULT; // the balloon also cancels soft drop
+    if (this.softDrop) v *= SOFT_DROP_MULT;
+    return v;
+  }
+
+  // ---- pieces -------------------------------------------------------------
+
+  spawn() {
+    const kind = this.nextKind;
+    this.nextKind = this.draw();
+    const mods = { ...this.pendingMods };
+    this.pendingMods = {};
+    for (const key of ['fast', 'ice', 'auto']) {
+      if (this.upcoming[key] > 0) {
+        this.upcoming[key]--;
+        mods[key] = true;
+      }
+    }
+    if (mods.auto) mods.stone = true; // Auto Build pieces are stone
+    const piece = {
+      id: ++this.idSeq,
+      kind,
+      cells: centeredCells(cellsOf(kind)),
+      scale: 1,
+      color: mods.stone ? 'stone' : kind,
+      state: 'active',
+      mods,
+      landed: false,
+      touching: new Set(),
+      body: null,
+    };
+    const y = Math.max(this.getTowerHeight(), 0) + SPAWN_GAP;
+    this._buildBody(piece, Vec2(0, y), 0);
+    this.pieces.push(piece);
+    this.active = piece;
+    this.emit('spawn', piece);
+    return piece;
+  }
+
+  _buildBody(piece, pos, angle) {
+    const body = this.world.createBody({
+      type: 'dynamic',
+      position: pos,
+      angle,
+      bullet: true,
+      gravityScale: piece.state === 'active' ? 0 : 1,
+    });
+    const s = piece.scale;
+    const friction = piece.mods.ice ? ICE_FRICTION : FRICTION;
+    for (const [cx, cy] of piece.cells) {
+      body.createFixture(Box(0.5 * s, 0.5 * s, Vec2(cx * s, cy * s), 0), {
+        density: 1,
+        friction,
+        restitution: 0,
+      });
+    }
+    body.setUserData({ piece });
+    piece.body = body;
+    return body;
+  }
+
+  // Replace the active piece's geometry (Large, Mystery) keeping its place.
+  reshapeActive({ cells, scale, color }) {
+    const a = this.active;
+    if (!a) return false;
+    const pos = a.body.getPosition().clone();
+    const angle = a.body.getAngle();
+    this.world.destroyBody(a.body);
+    if (cells) a.cells = centeredCells(cells);
+    if (scale) a.scale = scale;
+    if (color) a.color = color;
+    if (cells && !color) a.color = 'X';
+    a.landed = false;
+    a.touching.clear();
+    this._buildBody(a, pos, angle);
+    // Push it upward until it fits so a bigger shape never spawns inside the tower.
+    for (let i = 0; i < 40 && !this.canPlace(a, a.body.getPosition(), angle); i++) {
+      a.body.setPosition(Vec2(pos.x, a.body.getPosition().y + 0.5));
+    }
+    return true;
+  }
+
+  _release(piece) {
+    piece.state = 'placed';
+    piece.landed = false;
+    const body = piece.body;
+    body.setGravityScale(1);
+    body.setLinearVelocity(Vec2(0, -Math.min(this.activeFallSpeed(), 4)));
+    this.active = null;
+    this.lastPlaced = piece;
+    this.placedOrder.push(piece);
+    this.spawnTimer = SPAWN_DELAY;
+    if (piece.mods.stone || piece.mods.petrify) {
+      body.setType('static'); // Petrify: anchored where it touched
+    }
+    if (piece.mods.ivy) {
+      for (const other of piece.touching) {
+        if (other.getType() !== 'dynamic' || other === body) continue;
+        this.world.createJoint(WeldJoint({}, body, other, body.getWorldCenter()));
+      }
+    }
+    this.emit('landed', piece);
+  }
+
+  removePiece(piece, reason = 'removed') {
+    if (piece.state === 'lost' || piece.state === 'removed') return;
+    const wasActive = this.active === piece;
+    this.world.destroyBody(piece.body);
+    this.pieces = this.pieces.filter((p) => p !== piece);
+    this.placedOrder = this.placedOrder.filter((p) => p !== piece);
+    if (this.lastPlaced === piece) this.lastPlaced = this.placedOrder.at(-1) || null;
+    piece.state = reason;
+    if (wasActive) {
+      this.active = null;
+      this.spawnTimer = SPAWN_DELAY;
+    }
+    this.emit(reason, piece);
+  }
+
+  _onContact(contact) {
+    const fa = contact.getFixtureA();
+    const fb = contact.getFixtureB();
+    if (fa.isSensor() || fb.isSensor()) {
+      const [sensor, other] = fa.isSensor() ? [fa, fb] : [fb, fa];
+      this.emit('sensor', sensor, other.getBody());
+      return;
+    }
+    const ba = fa.getBody();
+    const bb = fb.getBody();
+    const pa = ba.getUserData()?.piece;
+    const pb = bb.getUserData()?.piece;
+    if (pa && pa === this.active) {
+      pa.landed = true;
+      pa.touching.add(bb);
+    }
+    if (pb && pb === this.active) {
+      pb.landed = true;
+      pb.touching.add(ba);
+    }
+    if (pa && pb) this.emit('pieceContact', pa, pb);
+  }
+
+  // ---- controls -------------------------------------------------------------
+
+  move(dir) {
+    const a = this.active;
+    if (!a) return false;
+    const pos = a.body.getPosition();
+    const target = Vec2(pos.x + dir * 0.5, pos.y);
+    if (!this.canPlace(a, target, a.body.getAngle())) return false;
+    a.body.setTransform(target, a.body.getAngle());
+    return true;
+  }
+
+  rotate(dir = 1) {
+    return this._rotate(dir, false);
+  }
+
+  _rotate(dir, forced) {
+    const a = this.active;
+    if (!a || (a.mods.noRotate && !forced)) return false;
+    const pos = a.body.getPosition();
+    const angle = a.body.getAngle() + (dir * Math.PI) / 2;
+    for (const k of KICKS) {
+      const target = Vec2(pos.x + k, pos.y);
+      if (this.canPlace(a, target, angle)) {
+        a.body.setTransform(target, angle);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  setSoftDrop(on) {
+    this.softDrop = !!on;
+  }
+
+  // True when the piece's (slightly inset) cells overlap nothing at pos/angle.
+  canPlace(piece, pos, angle) {
+    const xf = new Transform(pos, angle);
+    const s = piece.scale;
+    const half = 0.5 * s - CHECK_INSET;
+    const aabb = new AABB();
+    for (const [cx, cy] of piece.cells) {
+      const shape = Box(half, half, Vec2(cx * s, cy * s), 0);
+      shape.computeAABB(aabb, xf, 0);
+      let hit = false;
+      this.world.queryAABB(aabb, (fixture) => {
+        const body = fixture.getBody();
+        if (body === piece.body || fixture.isSensor()) return true;
+        if (testOverlap(shape, 0, fixture.getShape(), 0, xf, body.getTransform())) {
+          hit = true;
+          return false;
+        }
+        return true;
+      });
+      if (hit) return false;
+    }
+    return true;
+  }
+
+  // ---- measurements ----------------------------------------------------------
+
+  // Highest point of any placed piece (blocks above the platform top).
+  getTowerHeight() {
+    let top = 0;
+    const aabb = new AABB();
+    for (const p of this.pieces) {
+      if (p.state !== 'placed') continue;
+      const xf = p.body.getTransform();
+      for (let f = p.body.getFixtureList(); f; f = f.getNext()) {
+        f.getShape().computeAABB(aabb, xf, 0);
+        top = Math.max(top, aabb.upperBound.y);
+      }
+    }
+    return top;
+  }
+
+  // Placed pieces that are nearly at rest: used for goal checks.
+  isSettled(speed = 0.6) {
+    return this.pieces.every(
+      (p) => p.state !== 'placed' || p.body.getLinearVelocity().length() < speed,
+    );
+  }
+
+  // Plain-data view of the board for rendering and the network.
+  snapshot() {
+    return {
+      pieces: this.pieces.map((p) => {
+        const pos = p.body.getPosition();
+        return {
+          id: p.id,
+          cells: p.cells,
+          scale: p.scale,
+          color: p.color,
+          x: +pos.x.toFixed(3),
+          y: +pos.y.toFixed(3),
+          a: +p.body.getAngle().toFixed(4),
+          active: p === this.active,
+          state: p.state,
+          mods: p.mods,
+        };
+      }),
+      extras: this.extras.map((e) => ({
+        kind: e.kind,
+        x: e.body.getPosition().x,
+        y: e.body.getPosition().y,
+        w: e.w,
+        h: e.h,
+      })),
+      platformWidth: this.platformWidth,
+      height: this.getTowerHeight(),
+      nextKind: this.nextKind,
+    };
+  }
+}

@@ -48,7 +48,9 @@ export class Board {
     this.upcoming = { fast: 0, ice: 0, auto: 0 };
     this.pendingMods = {}; // mods applied to the next spawned piece only
     this.effects = []; // { update(board, dt) -> boolean keep, render? }
-    this.extras = []; // static platforms, hearts... { body, kind }
+    this.extras = []; // static platforms, hearts... { body, kind, w, h }
+    // Visual dark-spell effects (Mist, Grass), in board time.
+    this.fx = { mistUntil: 0, grass: { ids: [], until: 0 } };
     this.listeners = {};
     this.world.on('begin-contact', (c) => this._onContact(c));
   }
@@ -128,7 +130,7 @@ export class Board {
       kind,
       cells: centeredCells(cellsOf(kind)),
       scale: 1,
-      color: mods.stone ? 'stone' : kind,
+      color: mods.stone || mods.petrify ? 'stone' : kind,
       state: 'active',
       mods,
       landed: false,
@@ -221,6 +223,36 @@ export class Board {
       this.spawnTimer = SPAWN_DELAY;
     }
     this.emit(reason, piece);
+  }
+
+  // ---- extras (Tower Piece platforms, Extra Life hearts) ----------------------
+
+  // Static solid block centred at (x, y).
+  addPlatformExtra(x, y, w = 3, h = 1) {
+    const body = this.world.createBody({ type: 'static', position: Vec2(x, y) });
+    body.createFixture(Box(w / 2, h / 2), { friction: 0.9 });
+    const extra = { body, kind: 'platform', w, h };
+    body.setUserData({ extra });
+    this.extras.push(extra);
+    return extra;
+  }
+
+  // Static sensor centred at (x, y): pieces pass through it, firing 'sensor'.
+  addHeartExtra(x, y, size = 1) {
+    const body = this.world.createBody({ type: 'static', position: Vec2(x, y) });
+    body.createFixture(Box(size / 2, size / 2), { isSensor: true });
+    const extra = { body, kind: 'heart', w: size, h: size };
+    body.setUserData({ extra });
+    this.extras.push(extra);
+    return extra;
+  }
+
+  // Never call from a contact callback (world is locked during step).
+  removeExtra(extra) {
+    if (!this.extras.includes(extra)) return false;
+    this.world.destroyBody(extra.body);
+    this.extras = this.extras.filter((e) => e !== extra);
+    return true;
   }
 
   _onContact(contact) {
@@ -354,6 +386,10 @@ export class Board {
         w: e.w,
         h: e.h,
       })),
+      fx: {
+        mist: this.time < this.fx.mistUntil,
+        grass: this.time < this.fx.grass.until ? [...this.fx.grass.ids] : [],
+      },
       platformWidth: this.platformWidth,
       height: this.getTowerHeight(),
       nextKind: this.nextKind,

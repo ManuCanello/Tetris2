@@ -129,10 +129,11 @@ input:focus { border-color: var(--blue-light); }
   position: relative; min-width: 0; min-height: 0; background: var(--black);
   box-shadow: 0 0 0 2px var(--blue-dark), 0 0 0 4px var(--white);
 }
-.main-wrap { flex: 1.35; order: -1; touch-action: none; }
+/* Desktop: the player's own well always takes the larger share (S21); rivals split the rest. */
+.main-wrap { flex: 0 0 56%; order: -1; touch-action: none; }
 #main-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 
-.rivals { display: flex; flex-direction: row; gap: var(--frame); flex: 2; min-width: 0; }
+.rivals { display: flex; flex-direction: row; gap: var(--frame); flex: 1; min-width: 0; }
 .rivals:empty { display: none; }
 .rival { flex: 1; }
 .rival canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
@@ -210,7 +211,7 @@ input:focus { border-color: var(--blue-light); }
 @media (max-width: 760px), (orientation: portrait) {
   :root { --frame: 8px; }
   .arena { flex-direction: column; }
-  .main-wrap { order: 0; }
+  .main-wrap { order: 0; flex: 1; }
   .rivals {
     position: absolute; z-index: 2;
     top: calc(var(--frame) + 128px); right: calc(var(--frame) + 6px);

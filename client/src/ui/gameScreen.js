@@ -6,6 +6,10 @@ import { isDark } from '../game/spells.js';
 
 const $ = (id) => document.getElementById(id);
 
+// Rivals are drawn zoomed further out than the player's own well, so the own
+// tower always looks bigger (S21).
+const RIVAL_VIEW = { minWide: 24, minTall: 46 };
+
 function fmtTime(s) {
   const m = Math.floor(s / 60);
   const ss = Math.floor(s % 60).toString().padStart(2, '0');
@@ -88,7 +92,7 @@ export class GameScreen {
       el.innerHTML = `<canvas class="pixel"></canvas><div class="tag"><span class="name"></span><b class="h"></b></div>`;
       el.querySelector('.name').textContent = p.name;
       box.appendChild(el);
-      this.rivalViews.set(p.id, { el, view: new BoardView(el.querySelector('canvas')) });
+      this.rivalViews.set(p.id, { el, view: new BoardView(el.querySelector('canvas'), RIVAL_VIEW) });
     }
   }
 

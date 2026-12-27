@@ -31,6 +31,7 @@ Stack decided with the user: vanilla JS front built by Vite, Node + `ws` server,
 - S18 (L16): "Algunas piezas se superponen."
 - S19 (L16): "voy a crear un repo de github. sube los cambios ahi https://github.com/ManuCanello/Tetris2.git"
 - S20 (L21): "levantemos el proyecto, y configuremos el deploy automatico. usemos el subdominio tetris2.manuelcanello.dev." + "levanta el server sin tocar nada de lo que ya esta levantado". Decisions (L22): own port, no subdomain for now, automatic deploy on push to main.
+- S21 (L25): "cuando es desktop, siempre se debe ver mas grande la pantalla de uno, no la del otro"
 - S8: UI language — user answer "Ambos (i18n)" (Spanish and English with selector).
 
 Out of v1 scope (not requested for the first delivery): Puzzle, Wizard Trials (50), tournaments, cosmetics/DLC, same-device local multiplayer.
@@ -98,3 +99,5 @@ Delivery strategy: ask-on-risk. Forecast > 400 authored lines; slice boundaries 
 
 - L23 (user, verbatim): "asegurate de no tocar los otros 3 proyectos ya lecantados". Verifier findings fixed test-first (test/deploy.test.js, 6 guards): GHCR login in a throw-away DOCKER_CONFIG deleted right after the pull (shared deploy user login never touched; a render bug that leaked the temp dir was caught and fixed), token passed via env, job timeout 15 min, ssh BatchMode+ConnectTimeout, curl --max-time, rollback keeps the real previous image on re-runs. Rendered remote script run with a fake docker: exit 0, temp registry config removed. 126 tests.
 - L24 evidence T17: user added the deploy key and granted the gh workflow scope; pushed d8d5816; Actions run 52055016061 green (test, image, deploy, health check). http://2.25.93.27:8081 serves / manifest sw.js (200) and /ws welcome; container tetris2-app-1 healthy. VPS diff vs pre-deploy snapshot: only tetris2-app-1 and network tetris2_default added; the 6 containers of origen2306/kneos/portfolio unchanged (same images and uptimes); origen2306.com, manuelcanello.dev, nicolasgutierrez.dev answer 200. Follow-up: actions/checkout and setup-node still target Node 20 (deprecation warning).
+- L25 (user, verbatim): "cuando es desktop, siempre se debe ver mas grande la pantalla de uno, no la del otro"
+- L26 evidence S21: desktop own well flex 0 0 56% (rivals share the rest) and rival views zoomed out (minWide 24, minTall 46 vs 20/28): measured own block 27 px vs rival 16.4 px at 1280 px wide (1 rival); widths 703 vs 541 (1 rival) and 703 vs 172 (3 rivals). Mobile layout unchanged.

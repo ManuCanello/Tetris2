@@ -33,7 +33,14 @@ Stack decided with the user: vanilla JS front built by Vite, Node + `ws` server,
 - S20 (L21): "levantemos el proyecto, y configuremos el deploy automatico. usemos el subdominio tetris2.manuelcanello.dev." + "levanta el server sin tocar nada de lo que ya esta levantado". Decisions (L22): own port, no subdomain for now, automatic deploy on push to main.
 - S21 (L25): "cuando es desktop, siempre se debe ver mas grande la pantalla de uno, no la del otro"
 - S22 (L27): "el menu de pausa debe estar arriba al izquierda, luego altura y tiempo, y luego lo de siguiente (Solo la pieza y x2 de grande)"
-- S23 (L30): "empieza a trabajar en el modo puzzle" (tetris2.md §2.3)
+- S23 (L30): "empieza a trabajar en el modo puzzle" (tetris2.md §2.3). Rules from the user (L32, verbatim answers):
+  - S23.1 "yo me referia al modo de juego de puzzle, el que se debe llegar a un limite, sumando la mayor cantidad de piezas"
+  - S23.2 "Cuando se toca el limite, se le cuenta la cantidad de piezas con la cual llego a ese punto."
+  - S23.3 "Si se le cae una pieza, se le sube uno de altura al terreno."
+  - S23.4 "Para finalizar el turno, todos deberan llegar al liminte. Gana el que mas piezas sumo"
+  - S23.5 Puntaje: "Piezas colocadas − caídas"
+  - S23.6 Magia: "Solo uno de la enredadera"
+  - S23.7 Rivales: "Solo, bots y online"
 - S8: UI language — user answer "Ambos (i18n)" (Spanish and English with selector).
 
 Out of v1 scope (not requested for the first delivery): Puzzle, Wizard Trials (50), tournaments, cosmetics/DLC, same-device local multiplayer.
@@ -55,6 +62,7 @@ Out of v1 scope (not requested for the first delivery): Puzzle, Wizard Trials (5
 - [x] T15 (S19, L19) README for the GitHub repo (setup, scripts, controls, architecture) — inline — surfaces: README.md
 - [ ] T16 (S5.6, L11, L19) Bot stability: fewer collapses in long games (planner stability heuristic) — worker — surfaces: client/src/game/bot.js, test/bot.test.js
 - [x] T17 (S20) Docker image + compose (port 8081, isolated) + GitHub Actions auto-deploy to the VPS via the existing deploy user — parent — surfaces: Dockerfile, .dockerignore, compose.prod.yaml, .github/workflows/**, README.md
+- [ ] T18 (S23) Puzzle mode: limit line, score = landed - lost, lost piece raises the terrain 1 block, turn ends when the tower touches the limit, match ends when everyone did, magic = Ivy only, solo/bots/online — worker
 - [x] T14 (S19) Push to GitHub ManuCanello/Tetris2 — parent
 - [x] T12 (S11-S15) Softer hitboxes/landing, no lost-block toast, smooth high-res rendering, race 3 s countdown, gesture-only mobile controls — inline
 - [x] T11 (S9, S10, S5.4) Camera follows tower zoomed out; survival without limit line; mobile tiny translucent rivals top-right — inline
@@ -108,3 +116,6 @@ Delivery strategy: ask-on-risk. Forecast > 400 authored lines; slice boundaries 
 - L29 (user, verbatim): "uno debajo del otro debe estar" (S22 HUD items stacked vertically, top-left).
 - L30 (user, verbatim): "en mobile, vuelve a los controloes anteriores. Despliega todo eso y luego empieza a trabajar en el modo puzzle"
 - L31 evidence L30: mobile button bar restored (markup, styles, bindButtons) with the canvas tap/drag as an extra; browser check in a 390x844 view: bar at the bottom, left -0.5, rotate +90 deg, drop held on/off. How-to text and README back to buttons.
+- L32 (user answers on Puzzle, verbatim): see S23.1-S23.7. Earlier level-based answers ("Altura con piezas contadas, Llenar una zona", "5 para probar", "Hechizos dados por nivel") are superseded by S23.1.
+- L33 (T18 design notes, parent, binding): mode id 'puzzle'; Match option limitHeight (default 10 blocks above the initial platform top). Per player: score = landed pieces - lost pieces (a piece lost after landing also subtracts; a piece lost while active subtracts too). Touching the limit = any placed piece's top >= limitY (world coordinates) -> the player's turn ends immediately: status 'finished', board.frozen = true, the active piece is removed, finalScore and finishTime recorded, toast. A lost piece raises that player's terrain by 1 block: the platform body becomes kinematic, moves up 1 block smoothly (~0.5 s, velocity 2) pushing the tower, then stops (platform top stored on the board, e.g. board.platformTop, included in snapshot() so the renderer draws the platform/pillar at the right height; renderer must use it instead of y=0). The limit line stays fixed in world coordinates. Match ends when every player is finished (or out of connection for remote); winner = highest finalScore (tie: earlier finishTime wins); ranking lines show the score. Magic: offers only ['ivy'] (single card; UI hides the second card for 1-element offers); dark spells never offered in puzzle; bots take Ivy. Overlay: limitY + limitLabel (i18n key 'limit' re-added: es 'LÍMITE', en 'LIMIT'); HUD shows the live score (new i18n key 'pieces': es 'Piezas', en 'Pieces') in the stats box when mode is puzzle. Setup and online lobby get a third mode card (i18n modePuzzle/modePuzzleDesc). Online: protocol mode allowlist adds 'puzzle'; result message carries score (finite, 0..10000, optional for other modes); server ends a puzzle room when every player reported finished (or left), ranking by score desc then time; client Match online uses finishOnline as in other modes.
+

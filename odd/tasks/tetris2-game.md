@@ -48,7 +48,7 @@ Out of v1 scope (not requested for the first delivery): Puzzle, Wizard Trials (5
 - [x] T9b (S5.7) Online client: ws client, lobby UI wiring, online match session, protocol hardening (L7) — worker — surfaces: client/src/net.js, client/src/online.js, client/src/main.js, client/index.html, shared/protocol.js, server/**, test/online.test.js, test/server.test.js
 - [x] T10 (S7, L5) NES-style visual redesign — inline — commit 299c8c1
 - [x] T13 (S16-S18) Remove Auto Build; race: no spawns while above the goal; fix overlapping pieces — inline
-- [ ] T15 (S19, L19) README for the GitHub repo (setup, scripts, controls, architecture) — inline — surfaces: README.md
+- [x] T15 (S19, L19) README for the GitHub repo (setup, scripts, controls, architecture) — inline — surfaces: README.md
 - [ ] T16 (S5.6, L11, L19) Bot stability: fewer collapses in long games (planner stability heuristic) — worker — surfaces: client/src/game/bot.js, test/bot.test.js
 - [x] T14 (S19) Push to GitHub ManuCanello/Tetris2 — parent
 - [x] T12 (S11-S15) Softer hitboxes/landing, no lost-block toast, smooth high-res rendering, race 3 s countdown, gesture-only mobile controls — inline

@@ -1,0 +1,93 @@
+# Tetris² — Tower Wizards
+
+Competitive physics tower-building with tetrominoes and magic, in the spirit of
+*Tricky Towers*, with an NES Tetris look. Web game and installable PWA, playable
+on desktop (keyboard) and mobile (touch gestures), solo, against bots or online.
+
+The full game design lives in [`tetris2.md`](tetris2.md) (Spanish).
+
+## Features
+
+- **Physics** with [planck.js](https://piqnt.com/planck.js/): pieces never clear
+  lines; towers slide, tilt and collapse.
+- **Modes**
+  - **Race**: reach the goal line (20 blocks). Above it no new pieces appear and a
+    3-2-1 countdown starts; the tower must hold for 3 s to win.
+  - **Survival**: 3 lives, every lost block costs one, fall speed rises every 30 s.
+    Last player standing wins.
+- **Magic**: every 7 landed pieces you get an offer — one light spell for your tower
+  and one dark spell against the rival with the tallest tower (two light spells
+  when playing solo).
+  - Light: Petrify, Ivy, Tower Piece, Extra Life, Undo.
+  - Dark: Large, Mystery, Slow Down, Fast Brick, Ice Brick, Auto Rotate, No Rotate,
+    Bubble, Ghosts, Mist, Grass, plus the Super and Super Duper combos.
+- **Rivals**: 0–3 local bots, or online rooms for up to 4 players over WebSocket.
+- **NES pixel-art look** (Press Start 2P font bundled), Spanish and English UI.
+- **PWA**: installable, plays offline against bots after the first visit
+  (production build only).
+
+## Requirements
+
+- Node.js 20 or newer
+
+## Getting started
+
+```bash
+npm install
+npm run dev        # http://localhost:5173 — client + online rooms in one process
+```
+
+Open the printed *Network* URL on a phone in the same Wi-Fi network to try touch
+controls. For an online match open the game in two tabs or devices: one player
+chooses **Online → Create room**, the other joins with the 4-letter code.
+
+### Production
+
+```bash
+npm run build      # builds the client into dist/
+npm start          # serves dist/ and the /ws rooms on PORT (default 3000)
+```
+
+The service worker (offline play, install prompt) is registered only in the
+production build.
+
+### Scripts
+
+| Script | What it does |
+|---|---|
+| `npm run dev` | Vite dev server with the WebSocket rooms attached |
+| `npm run build` | Production build into `dist/` |
+| `npm start` | Production server (`server/index.js`) |
+| `npm test` | Unit and integration tests (Vitest) |
+| `node scripts/make-icons.js` | Regenerates the pixel-art PWA icons |
+
+## Controls
+
+| Action | Keyboard | Touch |
+|---|---|---|
+| Move | ← → or A D | drag left / right |
+| Rotate | ↑, W or X (Z counter-clockwise) | tap |
+| Drop faster | ↓ or S | swipe down and hold |
+| Light / dark magic | 1 / 2 (or Q / E) | tap the card |
+| Pause | Esc or P | pause button |
+
+## Architecture
+
+```
+client/            Vanilla JS front end (Vite root)
+  src/game/        board.js (planck world per player), match.js (modes, magic,
+                   bots, online hooks), spells.js, bot.js, pieces.js
+  src/render/      NES-style canvas renderer and procedural pixel assets
+  src/ui/          game screen (HUD, rival panels, magic cards, results)
+  src/online.js    lobby + online session; src/net.js WebSocket client
+  public/          PWA manifest, service worker, icons
+server/            Node HTTP server + ws rooms (rooms.js is transport-agnostic)
+shared/            protocol (message validation) and seeded RNG used by both sides
+test/              Vitest suites
+odd/tasks/         feature specification and task log
+```
+
+Online model: each client simulates its own tower (planck is not deterministic
+across devices). The server relays tower snapshots, spells and results, validates
+every message, rate-limits state and spells, and decides who wins. A shared seed
+gives every player the same piece sequence.

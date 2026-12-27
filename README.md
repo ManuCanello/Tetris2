@@ -51,6 +51,16 @@ npm start          # serves dist/ and the /ws rooms on PORT (default 3000)
 The service worker (offline play, install prompt) is registered only in the
 production build.
 
+### Deploy
+
+Every push to `main` runs [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml):
+tests → Docker image on GHCR → the VPS updates `/opt/tetris2` (compose project
+`tetris2`, host port **8081**) → the workflow checks that the game answers.
+It never touches the other projects on the server. Repository secrets:
+`VPS_HOST` and `VPS_SSH_KEY` (key of the server's `deploy` user, only for this repo).
+Rollback: on the server, `cd /opt/tetris2` and run
+`IMAGEN=<value of IMAGEN_PREVIOUS in .env> docker compose -f compose.prod.yaml up -d`.
+
 ### Scripts
 
 | Script | What it does |

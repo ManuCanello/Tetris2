@@ -30,6 +30,7 @@ Stack decided with the user: vanilla JS front built by Vite, Node + `ws` server,
 - S17 (L16): "cuando se supera el limiete en el modo de juego carrera, se deberan dejar de aparecer las piezas."
 - S18 (L16): "Algunas piezas se superponen."
 - S19 (L16): "voy a crear un repo de github. sube los cambios ahi https://github.com/ManuCanello/Tetris2.git"
+- S20 (L21): "levantemos el proyecto, y configuremos el deploy automatico. usemos el subdominio tetris2.manuelcanello.dev." + "levanta el server sin tocar nada de lo que ya esta levantado". Decisions (L22): own port, no subdomain for now, automatic deploy on push to main.
 - S8: UI language — user answer "Ambos (i18n)" (Spanish and English with selector).
 
 Out of v1 scope (not requested for the first delivery): Puzzle, Wizard Trials (50), tournaments, cosmetics/DLC, same-device local multiplayer.
@@ -50,6 +51,7 @@ Out of v1 scope (not requested for the first delivery): Puzzle, Wizard Trials (5
 - [x] T13 (S16-S18) Remove Auto Build; race: no spawns while above the goal; fix overlapping pieces — inline
 - [x] T15 (S19, L19) README for the GitHub repo (setup, scripts, controls, architecture) — inline — surfaces: README.md
 - [ ] T16 (S5.6, L11, L19) Bot stability: fewer collapses in long games (planner stability heuristic) — worker — surfaces: client/src/game/bot.js, test/bot.test.js
+- [ ] T17 (S20) Docker image + compose (port 8081, isolated) + GitHub Actions auto-deploy to the VPS via the existing deploy user — parent — surfaces: Dockerfile, .dockerignore, compose.prod.yaml, .github/workflows/**, README.md
 - [x] T14 (S19) Push to GitHub ManuCanello/Tetris2 — parent
 - [x] T12 (S11-S15) Softer hitboxes/landing, no lost-block toast, smooth high-res rendering, race 3 s countdown, gesture-only mobile controls — inline
 - [x] T11 (S9, S10, S5.4) Camera follows tower zoomed out; survival without limit line; mobile tiny translucent rivals top-right — inline
@@ -91,4 +93,6 @@ Delivery strategy: ask-on-risk. Forecast > 400 authored lines; slice boundaries 
 - L18 evidence T14: remote origin https://github.com/ManuCanello/Tetris2.git; pushed feat/tetris2-game as main (ec15414), git ls-remote confirms refs/heads/main = local HEAD.
 - L19 (user, verbatim): "continua" — continue the open follow-ups offered in the last report: README (offered), bot stability (L11). Native review stays blocked on model config (user action).
 - L20 (T16 acceptance, parent): over 8 seeds x 60 s, normal bots lose clearly fewer pieces than the current baseline (measure baseline first) while still building height; keep existing bot tests green; no change to board.js physics.
+- L21 (user, verbatim): "levantemos el proyecto, y configuremos el deploy automatico. usemos el subdominio tetris2.manuelcanello.dev. coneccion al vps :\"C:\Users\Manu\Downloads\vps.txt\"" then "levanta el server sin tocar nada de lo que ya esta levantado"
+- L22 VPS recon (read-only): Ubuntu, docker; a Caddy container of the origen2306 compose owns 80/443 and its Caddyfile is overwritten by the origen2306 deploy (adding a site needs a change in that repo); other sites: manuelcanello.dev (kneos), nicolasgutierrez.dev (portfolio, :8080). deploy user in docker group; /opt/<project> pattern; GHCR images. DNS tetris2.manuelcanello.dev does not exist. User decisions: "Sin subdominio por ahora: puerto propio", "por ahora dominio propio", auto-deploy "Automático". T16 bot WIP stashed (worker hit provider rate limit) so it does not ship unverified.
 

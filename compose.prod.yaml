@@ -1,0 +1,14 @@
+# Production stack on the VPS (/opt/tetris2). Isolated on purpose: its own
+# project name and network, no shared reverse proxy; the game is published
+# directly on host port 8081 (80/443 belong to another project's Caddy).
+# IMAGEN is set by the deploy workflow (see .github/workflows/deploy.yml).
+name: tetris2
+
+services:
+  app:
+    image: ${IMAGEN:?IMAGEN must be set to the image to run}
+    restart: unless-stopped
+    environment:
+      PORT: "3000"
+    ports:
+      - "8081:3000"

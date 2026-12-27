@@ -38,7 +38,7 @@ Stack decided with the user: vanilla JS front built by Vite, Node + `ws` server,
   - S23.2 "Cuando se toca el limite, se le cuenta la cantidad de piezas con la cual llego a ese punto."
   - S23.3 "Si se le cae una pieza, se le sube uno de altura al terreno."
   - S23.4 "Para finalizar el turno, todos deberan llegar al liminte. Gana el que mas piezas sumo"
-  - S23.5 Puntaje: "Piezas colocadas − caídas"
+  - S23.5 Puntaje (superseded by L49): "no, en el puzzle, se deben contar la cantidad de piezas no caidas. ese es el puntaje" — score = number of landed pieces still on the tower (pieces that fell, including ones lost before landing, simply don't count; nothing subtracts below that).
   - S23.6 Magia: "Solo uno de la enredadera"
   - S23.7 Rivales: "Solo, bots y online"
 - S24 (L34): "agrega la pieza siguiente arriba a la derecha" — the next-piece canvas (piece only, 112 px) moves to the top-right corner of the player's well; pause and height/time stay stacked top-left. On mobile the tiny rivals column moves down below the next piece so they do not overlap.
@@ -75,8 +75,8 @@ Out of v1 scope (not requested for the first delivery): Puzzle, Wizard Trials (5
 - [x] T17 (S20) Docker image + compose (port 8081, isolated) + GitHub Actions auto-deploy to the VPS via the existing deploy user — parent — surfaces: Dockerfile, .dockerignore, compose.prod.yaml, .github/workflows/**, README.md
 - [x] T18 (S23, S24, S25) Puzzle mode: limit line, score = landed - lost, lost piece raises the terrain 1 block, turn ends when the tower touches the limit, match ends when everyone did, magic = Ivy only, solo/bots/online — worker
 - [x] T19 (S32) Puzzle base scenarios (5 shapes, random per match, same online) — worker — surfaces: client/src/game/board.js, client/src/game/match.js, client/src/render/renderer.js, client/src/i18n.js, client/src/ui/gameScreen.js, test/core.test.js, test/match.test.js
-- [ ] T21 (S34) Grace window: simultaneous losses cost one life / one raise — inline after T19 (match.js)
-- [ ] T20 (S33) Side contact releases the active piece — inline after T19 (same file board.js)
+- [x] T21 (S34) Grace window: simultaneous losses cost one life / one raise — inline after T19 (match.js)
+- [x] T20 (S33) Side contact releases the active piece — inline after T19 (same file board.js)
 - [x] T14 (S19) Push to GitHub ManuCanello/Tetris2 — parent
 - [x] T12 (S11-S15) Softer hitboxes/landing, no lost-block toast, smooth high-res rendering, race 3 s countdown, gesture-only mobile controls — inline
 - [x] T11 (S9, S10, S5.4) Camera follows tower zoomed out; survival without limit line; mobile tiny translucent rivals top-right — inline
@@ -152,3 +152,5 @@ Delivery strategy: ask-on-risk. Forecast > 400 authored lines; slice boundaries 
 - L46 (user, verbatim): "las piezas deben tener colisiones laterales" + choice "Que la choque y la suelte" (supersedes the S11 rule that side contacts never release).
 - L47 (user, verbatim): "cuando se caen varias piezas a la vez, solo debe contar como una vida, o como una subida. debe tener un pequeño time-out"
 - L48 evidence T19: worker, 15 RED -> GREEN; 5 bases as convex parts of one platform body; baseTop floors tower height; snapshot carries base polygons; renderer draws them (fallback for old snapshots); pickScenario(seed) puzzle only; race/survival stay classic (pinned for seeds 1-20). Follow-up: bot loses more pieces on valley/pillars (planner unaware of slopes/gap).
+- L49 (user, verbatim): "no, en el puzzle, se deben contar la cantidad de piezas no caidas. ese es el puntaje"
+- L50 evidence T20/T21/S35: side contact releases the falling piece (test with a pure side contact; RED confirmed with the old board.js); LOSS_GRACE 1.5 s makes a collapse cost one life (Survival) / one terrain raise (Puzzle) (2 RED -> GREEN); Puzzle score = landed pieces still on the tower, a piece lost before landing does not subtract (RED -> GREEN; superseded S23.5 assertion updated). Browser: narrow and pillars bases render, scenario toast, Piezas counter, Ivy card from the start. 160 tests.

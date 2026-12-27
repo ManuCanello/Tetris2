@@ -572,7 +572,7 @@ describe('puzzle mode (S23)', () => {
     expect(me.score).toBe(me.finalScore);
   }, 60000);
 
-  it('a lost piece subtracts 1 and raises the terrain 1 block smoothly (S23.3, S23.5)', () => {
+  it('a lost piece raises the terrain 1 block smoothly; a piece lost before landing does not change the score (S23.3, S35)', () => {
     const m = new Match({ mode: 'puzzle', seed: 9 });
     const me = m.local;
     const b = me.board;
@@ -581,7 +581,7 @@ describe('puzzle mode (S23)', () => {
     expect(me.score).toBe(2);
     const piece = pushOff(m, me);
     expect(runUntil(m, () => piece.state === 'lost', 20)).toBe(true);
-    expect(me.score).toBe(1);
+    expect(me.score).toBe(2); // the pushed piece never landed: still 2 on the tower (L49)
     run(m, 0.2);
     expect(b.platformTop).toBeGreaterThan(0.05);
     expect(b.platformTop).toBeLessThan(0.95);
@@ -809,4 +809,53 @@ describe('Puzzle base scenarios (S32)', () => {
     run(r, 0.5);
     expect(rec.toasts.some((x) => IDS.some((id) => x[0] === t(`scenario_${id}`)))).toBe(false);
   });
+});
+
+describe('simultaneous losses and puzzle score (S34, S35)', () => {
+  const placed = (b) => b.pieces.filter((p) => p.state === 'placed');
+
+  it('survival: several pieces lost at once cost one life; after the grace window another loss costs again (S34)', () => {
+    const m = new Match({ mode: 'survival', seed: 11 });
+    const me = m.local;
+    expect(landLocal(m, 3)).toBe(true);
+    run(m, 1);
+    const [a, b] = placed(me.board);
+    me.board.removePiece(a, 'lost');
+    me.board.removePiece(b, 'lost');
+    run(m, 0.1);
+    expect(me.lives).toBe(2);
+    run(m, 1.6);
+    me.board.removePiece(placed(me.board)[0], 'lost');
+    run(m, 0.1);
+    expect(me.lives).toBe(1);
+  }, 30000);
+
+  it('puzzle: several pieces lost at once raise the terrain once (S34)', () => {
+    const m = new Match({ mode: 'puzzle', seed: 4, limitHeight: 40 });
+    const me = m.local;
+    expect(landLocal(m, 3)).toBe(true);
+    run(m, 1);
+    const [a, b] = placed(me.board);
+    me.board.removePiece(a, 'lost');
+    me.board.removePiece(b, 'lost');
+    run(m, 1);
+    expect(me.board.platformTop).toBeCloseTo(1, 5);
+  }, 30000);
+
+  it('puzzle score = pieces still on the tower; a piece lost before landing does not subtract (S35)', () => {
+    const m = new Match({ mode: 'puzzle', seed: 4, limitHeight: 40 });
+    const me = m.local;
+    expect(landLocal(m, 2)).toBe(true);
+    run(m, 1);
+    expect(me.score).toBe(placed(me.board).length);
+    const before = me.score;
+    runUntil(m, () => me.board.active, 5);
+    me.board.removePiece(me.board.active, 'lost'); // fell before landing
+    run(m, 0.2);
+    expect(me.score).toBe(before);
+    me.board.removePiece(placed(me.board)[0], 'lost'); // a tower piece fell
+    run(m, 0.2);
+    expect(me.score).toBe(placed(me.board).length);
+    expect(me.score).toBe(before - 1);
+  }, 30000);
 });

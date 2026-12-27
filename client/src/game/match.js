@@ -14,6 +14,9 @@ export const MAX_LIVES = 3;
 export const SPEEDUP_PERIOD = 30; // survival: +10 % fall speed every period
 export const SPEEDUP_STEP = 0.1;
 export const MAGIC_EVERY = 7; // landed pieces per magic opportunity
+// Pieces lost within this many seconds of a costly loss cost nothing more: one
+// life (Survival) or one terrain raise (Puzzle) for a collapse (S34).
+export const LOSS_GRACE = 1.5;
 export const SUPER_DUPER_CHANCE = 0.04;
 export const SUPER_CHANCE = 0.1;
 export const STATE_INTERVAL = 0.1; // online: localState at most 10/s
@@ -148,7 +151,7 @@ export class Match {
   _onLanded(p) {
     if (this.over || p.status !== 'playing') return;
     p.landedCount++;
-    if (this.mode === 'puzzle') p.score++;
+    if (this.mode === 'puzzle') p.score = towerCount(p.board);
     // Puzzle has no periodic offers: its single Ivy is granted at the start (S30).
     if (this.mode !== 'puzzle' && p.landedCount % MAGIC_EVERY === 0 && !p.offer) this.grantOffer(p);
   }
@@ -323,9 +326,9 @@ export class Match {
     for (const piece of p.board.placedOrder.slice()) {
       if (piece.state === 'placed' && pieceTop(piece) >= this.limitY - 1e-9) {
         p.board.removePiece(piece, 'removed');
-        p.score--;
       }
     }
+    p.score = towerCount(p.board);
     p.finalScore = p.score;
     p.offer = null; // a finished turn can no longer cast
     p.magicDelay = null;
@@ -338,16 +341,24 @@ export class Match {
   _onLost(p) {
     if (this.over || p.status !== 'playing') return;
     if (this.mode === 'puzzle') {
-      // A lost piece costs a point and raises that player's terrain (S23.3, S23.5).
-      p.score--;
-      p.board?.raisePlatform(1);
+      // Score = pieces still on the tower (S35); a fall raises the terrain (S23.3),
+      // once per collapse (S34).
+      p.score = towerCount(p.board);
+      if (this._costlyLoss(p)) p.board?.raisePlatform(1);
       return;
     }
-    if (this.mode === 'survival') {
+    if (this.mode === 'survival' && this._costlyLoss(p)) {
       this.toast(t('lifeLost'), 'bad', p.id);
       this._loseLife(p);
     }
     // Race: a lost block just costs height; no alert (user request L14).
+  }
+
+  // True for the first loss of a collapse; later losses within LOSS_GRACE are free.
+  _costlyLoss(p) {
+    if (this.elapsed < (p.lossGraceUntil ?? -Infinity)) return false;
+    p.lossGraceUntil = this.elapsed + LOSS_GRACE;
+    return true;
   }
 
   _loseLife(p) {
@@ -479,4 +490,9 @@ function pieceTop(piece) {
     top = Math.max(top, aabb.upperBound.y);
   }
   return top;
+}
+
+// Landed pieces still on a player's tower: the Puzzle score (S35).
+function towerCount(board) {
+  return board ? board.pieces.filter((piece) => piece.state === 'placed').length : 0;
 }

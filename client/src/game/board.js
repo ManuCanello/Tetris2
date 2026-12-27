@@ -21,9 +21,6 @@ export const ICE_FRICTION = 0.02;
 export const BLOCK_SKIN = 0.03;
 // Move/rotate checks tolerate small misalignments of neighbouring pieces.
 const CHECK_INSET = 0.1;
-// A contact lands the active piece only when it supports it from below
-// (normal pointing down from the piece by at least this much); side contacts don't.
-const LANDING_NORMAL_Y = 0.5;
 // Seconds an Ivy piece keeps gluing what it touches after landing (S27).
 export const IVY_WINDOW = 1.5;
 const KICKS = [0, -0.5, 0.5, -1, 1];
@@ -395,22 +392,18 @@ export class Board {
     if (pa && pb) this.emit('pieceContact', pa, pb);
   }
 
-  // True when a touching contact holds the piece from below. Also records every
-  // body the piece touches (Ivy welds to them on release).
+  // True when the falling piece touches any block, the floor or a wall: from
+  // below or from the side, a real contact releases it to normal physics (S33).
+  // Also records every body it touches (Ivy welds to them on release).
   _isSupported(piece) {
-    let supported = false;
+    let touched = false;
     for (let ce = piece.body.getContactList(); ce; ce = ce.next) {
       const c = ce.contact;
       if (!c.isTouching() || c.getFixtureA().isSensor() || c.getFixtureB().isSensor()) continue;
       piece.touching.add(ce.other);
-      const wm = c.getWorldManifold(null);
-      if (!wm) continue;
-      // The manifold normal points from fixture A to fixture B; flip it so it
-      // points from the active piece towards the other body.
-      const ny = c.getFixtureA().getBody() === piece.body ? wm.normal.y : -wm.normal.y;
-      if (ny <= -LANDING_NORMAL_Y) supported = true;
+      touched = true;
     }
-    return supported;
+    return touched;
   }
 
   // ---- controls -------------------------------------------------------------

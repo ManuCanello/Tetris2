@@ -137,16 +137,17 @@ describe('hitboxes (S11)', () => {
     return p;
   }
 
-  it('sliding down flush against a wall does not release the piece; it lands on the floor', () => {
+  it('a side contact with a block releases the falling piece (S33)', () => {
     const board = new Board({ seed: 2, platformWidth: 8 });
-    // Wall from y=0 to y=6 whose right face is at x = 0.
-    board.addPlatformExtra(-0.5, 3, 1, 6);
-    const p = columnAt(board, 0.5, 9); // left face exactly at x = 0, touching the wall
+    const p = columnAt(board, 0.47, 9); // placed first: the spawn point would overlap the wall
+    // Wall from y=0 to y=14 (taller than the piece) whose right face is at x = 0: the
+    // column's left side grazes it, a pure side contact.
+    board.addPlatformExtra(-0.5, 7, 1, 14);
     let releasedAt = null;
     board.on('landed', (piece) => { if (piece === p) releasedAt = piece.body.getPosition().y; });
     expect(runUntil(board, () => releasedAt != null, 15)).toBe(true);
-    // Released on the floor (column centre 1 above the platform), not halfway along the wall.
-    expect(releasedAt).toBeLessThan(1.6);
+    // Released at once by the side contact, high up (not after sliding down to the floor at y~1).
+    expect(releasedAt).toBeGreaterThan(7);
   });
 
   it('a piece fits into a slot slightly narrower than one block', () => {

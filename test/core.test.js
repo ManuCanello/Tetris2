@@ -125,3 +125,47 @@ describe('board physics core', () => {
     expect(board.getTowerHeight()).toBeGreaterThan(2);
   });
 });
+
+describe('hitboxes (S11)', () => {
+  const COLUMN = [[0, 0], [0, 1]];
+
+  function columnAt(board, x, y) {
+    board.step(DT);
+    board.reshapeActive({ cells: COLUMN, color: 'I' });
+    const p = board.active;
+    p.body.setPosition({ x, y });
+    return p;
+  }
+
+  it('sliding down flush against a wall does not release the piece; it lands on the floor', () => {
+    const board = new Board({ seed: 2, platformWidth: 8 });
+    // Wall from y=0 to y=6 whose right face is at x = 0.
+    board.addPlatformExtra(-0.5, 3, 1, 6);
+    const p = columnAt(board, 0.5, 9); // left face exactly at x = 0, touching the wall
+    let releasedAt = null;
+    board.on('landed', (piece) => { if (piece === p) releasedAt = piece.body.getPosition().y; });
+    expect(runUntil(board, () => releasedAt != null, 15)).toBe(true);
+    // Released on the floor (column centre 1 above the platform), not halfway along the wall.
+    expect(releasedAt).toBeLessThan(1.6);
+  });
+
+  it('a piece fits into a slot slightly narrower than one block', () => {
+    const board = new Board({ seed: 3, platformWidth: 8 });
+    // Two walls leaving a 0.97-wide gap centred at x = 0.
+    board.addPlatformExtra(-1.485, 1.5, 2, 3);
+    board.addPlatformExtra(1.485, 1.5, 2, 3);
+    const p = columnAt(board, 0, 8);
+    expect(runUntil(board, () => p.state === 'placed', 15)).toBe(true);
+    settle(board, 1);
+    expect(p.body.getPosition().y).toBeLessThan(1.3); // reached the floor of the slot
+  });
+
+  it('can move sideways next to a slightly misaligned neighbour', () => {
+    const board = new Board({ seed: 4, platformWidth: 8 });
+    // Column at x = 0 spans -0.5..0.5; neighbour face at x = -0.44 intrudes 0.06 into it.
+    board.addPlatformExtra(-1.44, 3, 2, 6);
+    const p = columnAt(board, 1, 4);
+    expect(board.move(-1)).toBe(true); // to x = 0.5
+    expect(board.move(-1)).toBe(true); // to x = 0: overlaps the neighbour by 0.06 only
+  });
+});

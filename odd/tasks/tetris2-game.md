@@ -21,6 +21,11 @@ Stack decided with the user: vanilla JS front built by Vite, Node + `ws` server,
 - S7: visual style — user answer "estilo pixel art".
 - S9 (L12): "Ajustar la camara. La camara debera verse mas de lejos, y debera subir con la torre, no con debe seguir la pieza."
 - S10 (L12): "En el modo mobile, los rivales debern verse en cuadros pequeños arriba a la derecha, en orden vertical, como opacos, de manea diminuta"
+- S11 (L14): "ajusta las hitboxes, que estan muy sensibles, es dificil poner dos piezas una al lado de la otra."
+- S12 (L14): "Quitar la alerta de bloque perdidos."
+- S13 (L14): "Ver como hacer para que no se pixele una pieza cuando se mueve."
+- S14 (L14): "Cuando en el modo carrea se pasa la linea, debe haber un conteo de que la torre debe cumplir por encima en del objetivo 3 segundos."
+- S15 (L14): "Cambiar controles mobile, deberan ser por gestos: izq der mueven, click rota la pieza, deslizar hacia abajo hace que caiga mas rapido"
 - S8: UI language — user answer "Ambos (i18n)" (Spanish and English with selector).
 
 Out of v1 scope (not requested for the first delivery): Puzzle, Wizard Trials (50), tournaments, cosmetics/DLC, same-device local multiplayer.
@@ -38,6 +43,7 @@ Out of v1 scope (not requested for the first delivery): Puzzle, Wizard Trials (5
 - [x] T9a (S5.5, S5.6) Match integration: magic opportunities/offers/casting, bots driven by Bot, Auto Build driver, mist/grass overlays from snapshot.fx, remote-spell hooks — worker — surfaces: client/src/game/match.js, test/match.test.js
 - [x] T9b (S5.7) Online client: ws client, lobby UI wiring, online match session, protocol hardening (L7) — worker — surfaces: client/src/net.js, client/src/online.js, client/src/main.js, client/index.html, shared/protocol.js, server/**, test/online.test.js, test/server.test.js
 - [x] T10 (S7, L5) NES-style visual redesign — inline — commit 299c8c1
+- [x] T12 (S11-S15) Softer hitboxes/landing, no lost-block toast, smooth high-res rendering, race 3 s countdown, gesture-only mobile controls — inline
 - [x] T11 (S9, S10, S5.4) Camera follows tower zoomed out; survival without limit line; mobile tiny translucent rivals top-right — inline
 
 Delivery strategy: ask-on-risk. Forecast > 400 authored lines; slice boundaries are recorded per commit.
@@ -68,3 +74,6 @@ Delivery strategy: ask-on-risk. Forecast > 400 authored lines; slice boundaries 
 - L12 (user, verbatim): "Ajustar la camara. La camara debera verse mas de lejos, y debera subir con la torre, no con debe seguir la pieza. En el modo survival, no hay limite, el limite son las vidas. En el modo mobile, los rivales debern verse en cuadros pequeños arriba a la derecha, en orden vertical, como opacos, de manea diminuta"
 
 - L13 evidence T11: survival limit rule removed test-first (2 RED -> GREEN, 117 tests); camera now targets tower height + spawn gap only, zoomed out (minWide 20, minTall 28); browser-checked desktop and a 390x844 mobile viewport (rivals 46px wide, stacked top-right, opacity 0.55).
+- L14 (user, verbatim): "ajusta las hitboxes, que estan muy sensibles, es dificil poner dos piezas una al lado de la otra. Quitar la alerta de bloque perdidos. Ver como hacer para que no se pixele una pieza cuando se mueve. Cuando en el modo carrea se pasa la linea, debe haber un conteo de que la torre debe cumplir por encima en del objetivo 3 segundos. Cambiar controles mobile, deberan ser por gestos: izq der mueven, click rota la pieza, deslizar hacia abajo hace que caiga mas rapido"
+
+- L15 evidence T12: S11 hitboxes 3 RED->GREEN (blocks 0.94 physical, move check inset 0.1, landing only on support from below via contact normal); S12 lost-block toast removed (RED->GREEN); S14 overlayFor countdown 3-2-1 (RED->GREEN) drawn blinking above goal; S13 canvases render at device resolution (k art->device px), sub-pixel piece transforms; S15 gesture-only touch controls on the whole well (button bar removed), browser-checked with synthetic touch events (drag -1 block, tap +90 deg, swipe-down soft drop on/off). setPointerCapture failures guarded. 121 tests.

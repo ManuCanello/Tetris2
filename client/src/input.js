@@ -85,7 +85,7 @@ export class Input {
       const action = btn.dataset.action;
       btn.addEventListener('pointerdown', (e) => {
         e.preventDefault();
-        btn.setPointerCapture?.(e.pointerId);
+        try { btn.setPointerCapture?.(e.pointerId); } catch { /* optional */ }
         btn.classList.add('pressed');
         this.press(action);
       });
@@ -100,31 +100,49 @@ export class Input {
     });
   }
 
-  // Gestures on the play canvas: tap rotates, horizontal drag moves in
-  // half-block steps, a downward drag holds the soft drop.
+  // Touch gestures (the only mobile controls): horizontal drag moves the piece in
+  // half-block steps, a tap rotates it, a downward swipe holds the fast drop.
+  // Bound to the whole play area; touches that start on a button (magic cards,
+  // pause) are left to the button.
   bindGestures(el) {
     let start = null;
     let stepped = 0;
+    let dropping = false;
     const STEP_PX = 22;
+    const SWIPE_DOWN_PX = 36;
     el.addEventListener('pointerdown', (e) => {
-      if (e.pointerType === 'mouse') return;
-      start = { x: e.clientX, y: e.clientY, t: performance.now() };
+      if (e.pointerType === 'mouse' || e.target.closest?.('button')) return;
+      e.preventDefault();
+      start = { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId };
+      try {
+        el.setPointerCapture?.(e.pointerId); // keep receiving moves outside the well
+      } catch {
+        /* capture is optional; gestures still work without it */
+      }
       stepped = 0;
+      dropping = false;
     });
     el.addEventListener('pointermove', (e) => {
-      if (!start) return;
+      if (!start || e.pointerId !== start.id) return;
       const dx = e.clientX - start.x;
-      const steps = Math.trunc(dx / STEP_PX);
-      while (stepped < steps) { this.fire('right'); stepped++; }
-      while (stepped > steps) { this.fire('left'); stepped--; }
-      if (e.clientY - start.y > 40 && Math.abs(dx) < 30) this.fire('drop', true);
+      const dy = e.clientY - start.y;
+      if (!dropping) {
+        const steps = Math.trunc(dx / STEP_PX);
+        while (stepped < steps) { this.fire('right'); stepped++; }
+        while (stepped > steps) { this.fire('left'); stepped--; }
+      }
+      if (!dropping && dy > SWIPE_DOWN_PX && Math.abs(dy) > Math.abs(dx) * 1.5) {
+        dropping = true;
+        this.fire('drop', true);
+      }
     });
     const end = (e) => {
-      if (!start) return;
+      if (!start || e.pointerId !== start.id) return;
       const moved = Math.hypot(e.clientX - start.x, e.clientY - start.y);
-      if (moved < 10 && performance.now() - start.t < 300) this.fire('rotate');
-      this.fire('drop', false);
+      if (moved < 12 && performance.now() - start.t < 300) this.fire('rotate');
+      if (dropping) this.fire('drop', false);
       start = null;
+      dropping = false;
     };
     el.addEventListener('pointerup', end);
     el.addEventListener('pointercancel', end);

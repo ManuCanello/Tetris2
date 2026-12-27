@@ -313,9 +313,8 @@ export class Match {
     if (this.mode === 'survival') {
       this.toast(t('lifeLost'), 'bad', p.id);
       this._loseLife(p);
-    } else {
-      this.toast(t('lostBlock'), 'bad', p.id);
     }
+    // Race: a lost block just costs height; no alert (user request L14).
   }
 
   _loseLife(p) {
@@ -402,6 +401,9 @@ export class Match {
     if (this.mode === 'race') {
       o.goalY = this.goalHeight;
       o.goalLabel = t('goal');
+      // Seconds the tower still has to hold above the goal (3, 2, 1), or null.
+      const holding = player?.board && player.status === 'playing' && player.height >= this.goalHeight;
+      o.countdown = holding ? Math.max(1, Math.ceil(GOAL_HOLD - player.goalTimer - 1e-9)) : null;
     }
     // Snapshot fx works for local, bot and remote boards alike.
     const fx = player?.snapshot?.fx;

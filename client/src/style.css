@@ -74,7 +74,7 @@ h3 { color: var(--grey); font-size: 12px; }
 .menu-buttons { display: flex; flex-direction: column; gap: 12px; width: min(340px, 100%); }
 
 /* Grey stat-box style controls */
-.btn, .card, .spell, .icon-btn, .touch-controls button {
+.btn, .card, .spell, .icon-btn {
   font: inherit;
   font-size: 12px;
   color: var(--white);
@@ -129,7 +129,7 @@ input:focus { border-color: var(--blue-light); }
   position: relative; min-width: 0; min-height: 0; background: var(--black);
   box-shadow: 0 0 0 2px var(--blue-dark), 0 0 0 4px var(--white);
 }
-.main-wrap { flex: 1.35; order: -1; }
+.main-wrap { flex: 1.35; order: -1; touch-action: none; }
 #main-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 
 .rivals { display: flex; flex-direction: row; gap: var(--frame); flex: 2; min-width: 0; }
@@ -193,13 +193,6 @@ input:focus { border-color: var(--blue-light); }
 .toast.good { border-color: var(--blue-light); }
 @keyframes fade { 0%, 70% { opacity: 1; } 100% { opacity: 0; transform: translateY(-20px); } }
 
-.touch-controls {
-  display: none;
-  gap: 8px; padding: 8px 8px max(8px, env(safe-area-inset-bottom));
-  background: var(--stripes); width: 100%;
-}
-.touch-controls button { flex: 1; height: 64px; font-size: 22px; font-family: system-ui, sans-serif; }
-.touch .touch-controls { display: flex; }
 
 .overlay {
   position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;

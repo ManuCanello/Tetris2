@@ -77,13 +77,30 @@ describe('race mode (S5.3)', () => {
     expect(toasts.filter((x) => x[0] === t('youWin'))).toHaveLength(0);
   });
 
-  it('a lost block only costs height in race and shows a lostBlock toast', () => {
+  it('shows a 3-2-1 countdown while the tower holds above the goal (S14)', () => {
+    const m = new Match({ mode: 'race', seed: 3, goalHeight: 2 });
+    const me = m.local;
+    expect(m.overlayFor(me).countdown).toBeNull();
+    const seen = new Set();
+    runUntil(m, () => {
+      const c = m.overlayFor(me).countdown;
+      if (c != null) seen.add(c);
+      if (me.height < m.goalHeight) expect(c).toBeNull();
+      else if (c != null) expect(c).toBe(Math.ceil(3 - me.goalTimer - 1e-9));
+      return me.status === 'finished';
+    }, 60);
+    expect(me.status).toBe('finished');
+    expect([...seen].sort()).toEqual([1, 2, 3]);
+  });
+
+  it('a lost block only costs height in race and shows no alert', () => {
     const m = new Match({ mode: 'race', seed: 9 });
     const { toasts } = record(m);
     const me = m.local;
-    pushOff(m, me);
-    expect(runUntil(m, () => toasts.length > 0, 20)).toBe(true);
-    expect(toasts[0]).toEqual([t('lostBlock'), 'bad', 'me']);
+    const piece = pushOff(m, me);
+    expect(runUntil(m, () => piece.state === 'lost', 20)).toBe(true);
+    run(m, 0.5);
+    expect(toasts).toEqual([]);
     expect(me.lives).toBeNull();
     expect(me.status).toBe('playing');
   });

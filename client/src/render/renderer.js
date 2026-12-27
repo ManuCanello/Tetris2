@@ -27,10 +27,16 @@ export class BoardView {
     this.blocksWide = Math.max(this.minWide, Math.ceil((this.minTall * cw) / ch));
     const W = this.blocksWide * PPB;
     const H = Math.max(PPB * 8, Math.round((W * ch) / cw));
-    if (this.canvas.width !== W || this.canvas.height !== H) {
-      this.canvas.width = W;
-      this.canvas.height = H;
+    // Backing store at (about) device resolution: k device pixels per art pixel.
+    // Tiles keep their pixel-art look (no smoothing) but positions and rotations
+    // are no longer snapped to the coarse art grid, so moving pieces don't jitter.
+    const dpr = globalThis.devicePixelRatio || 1;
+    const k = Math.max(1, Math.round((cw * dpr) / W));
+    if (this.canvas.width !== W * k || this.canvas.height !== H * k) {
+      this.canvas.width = W * k;
+      this.canvas.height = H * k;
     }
+    this.k = k;
     this.W = W;
     this.H = H;
   }
@@ -48,6 +54,7 @@ export class BoardView {
     this.time += dt;
     this.resize();
     const g = this.ctx;
+    g.setTransform(this.k, 0, 0, this.k, 0, 0);
     g.imageSmoothingEnabled = false;
     const visible = this.H / PPB;
     // The camera rises with the tower, never with the falling piece: its top edge
@@ -60,6 +67,7 @@ export class BoardView {
     g.fillRect(0, 0, this.W, this.H);
 
     if (overlay.goalY != null) this._line(overlay.goalY, '#f8b800', overlay.goalLabel);
+    if (overlay.countdown != null && overlay.goalY != null) this._countdown(overlay.countdown, overlay.goalY);
 
     this._platform(snap.platformWidth);
     for (const e of snap.extras || []) this._extra(e);
@@ -80,6 +88,18 @@ export class BoardView {
     g.fillStyle = color;
     for (let x = 0; x < this.W; x += 4) g.fillRect(x, py, 2, 1);
     if (label) drawText(g, label, 2, py - 6, color);
+  }
+
+  // Big blinking 3-2-1 above the goal line while the tower holds it.
+  _countdown(n, goalY) {
+    const scale = 4;
+    const text = String(n);
+    const w = text.length * 4 * scale - scale;
+    const x = Math.round(this.W / 2 - w / 2);
+    const y = Math.max(2, Math.round(this.sy(goalY)) - 5 * scale - 6);
+    const blink = Math.floor(this.time * 6) % 2 === 0;
+    drawText(this.ctx, text, x + 1, y + 1, '#a81000', scale);
+    drawText(this.ctx, text, x, y, blink ? '#fcfcfc' : '#f8b800', scale);
   }
 
   _platform(width) {
@@ -121,10 +141,11 @@ export class BoardView {
     const s = p.scale || 1;
     const size = PPB * s;
     g.save();
-    g.translate(Math.round(this.sx(p.x)), Math.round(this.sy(p.y)));
+    // Sub-pixel position/rotation (no rounding): smooth motion at device resolution.
+    g.translate(this.sx(p.x), this.sy(p.y));
     g.rotate(-p.a);
     for (const [cx, cy] of p.cells) {
-      g.drawImage(t, Math.round(cx * size - size / 2), Math.round(-cy * size - size / 2), size, size);
+      g.drawImage(t, cx * size - size / 2, -cy * size - size / 2, size, size);
     }
     g.restore();
   }
@@ -135,16 +156,16 @@ export class BoardView {
     const y = this.sy(p.y);
     if (p.active && p.mods?.balloon) {
       const b = SPRITES.balloon;
-      g.drawImage(b, Math.round(x - b.width / 2), Math.round(y - PPB * 2.2 - b.height + Math.sin(this.time * 3)));
+      g.drawImage(b, x - b.width / 2, y - PPB * 2.2 - b.height + Math.sin(this.time * 3));
     }
     if (p.active && p.mods?.noRotate) {
       const c = SPRITES.chain;
-      for (let i = -1; i <= 1; i++) g.drawImage(c, Math.round(x + i * 5 - 2), Math.round(y - 1));
+      for (let i = -1; i <= 1; i++) g.drawImage(c, x + i * 5 - 2, y - 1);
     }
     if (p.state === 'bubble') {
       g.strokeStyle = 'rgba(180,230,255,0.9)';
       g.beginPath();
-      g.arc(Math.round(x), Math.round(y), PPB * 2.4 * (p.scale || 1), 0, Math.PI * 2);
+      g.arc(x, y, PPB * 2.4 * (p.scale || 1), 0, Math.PI * 2);
       g.stroke();
       g.fillStyle = 'rgba(180,230,255,0.15)';
       g.fill();
@@ -153,7 +174,7 @@ export class BoardView {
       const gh = SPRITES.ghost;
       for (let i = 0; i < 3; i++) {
         const ang = this.time * 2 + (i * Math.PI * 2) / 3;
-        g.drawImage(gh, Math.round(x + Math.cos(ang) * 14 - 2), Math.round(y + Math.sin(ang) * 8 - 10));
+        g.drawImage(gh, x + Math.cos(ang) * 14 - 2, y + Math.sin(ang) * 8 - 10);
       }
     }
   }
@@ -177,7 +198,7 @@ export class BoardView {
       if (!ids.includes(p.id)) continue;
       const s = (p.scale || 1) * PPB;
       g.save();
-      g.translate(Math.round(this.sx(p.x)), Math.round(this.sy(p.y)));
+      g.translate(this.sx(p.x), this.sy(p.y));
       g.rotate(-p.a);
       for (const [cx, cy] of p.cells) {
         const bx = cx * s - s / 2;

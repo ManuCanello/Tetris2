@@ -16,7 +16,14 @@ export const SPAWN_DELAY = 0.35;
 export const LOST_Y = -8;
 export const FRICTION = 0.7;
 export const ICE_FRICTION = 0.02;
-const CHECK_INSET = 0.04; // move/rotate checks ignore pieces that merely touch
+// Physical blocks are slightly smaller than a grid cell so two pieces fit side by
+// side (and into slots a hair narrower than a block) without catching on corners.
+export const BLOCK_SKIN = 0.03;
+// Move/rotate checks tolerate small misalignments of neighbouring pieces.
+const CHECK_INSET = 0.1;
+// A contact lands the active piece only when it supports it from below
+// (normal pointing down from the piece by at least this much); side contacts don't.
+const LANDING_NORMAL_Y = 0.5;
 const KICKS = [0, -0.5, 0.5, -1, 1];
 const AUTO_ROTATE_PERIOD = 0.7;
 const MAX_TICKS_PER_STEP = 5;
@@ -93,7 +100,7 @@ export class Board {
       a.body.setAngularVelocity(0);
     }
     this.world.step(DT, 8, 3);
-    if (this.active && this.active.landed) this._release(this.active);
+    if (this.active && this._isSupported(this.active)) this._release(this.active);
     this.effects = this.effects.filter((e) => e.update(this, DT) !== false);
     for (const p of this.pieces.slice()) {
       if (p.body.getPosition().y < LOST_Y) this.removePiece(p, 'lost');
@@ -156,7 +163,8 @@ export class Board {
     const s = piece.scale;
     const friction = piece.mods.ice ? ICE_FRICTION : FRICTION;
     for (const [cx, cy] of piece.cells) {
-      body.createFixture(Box(0.5 * s, 0.5 * s, Vec2(cx * s, cy * s), 0), {
+      const half = 0.5 * s - BLOCK_SKIN;
+      body.createFixture(Box(half, half, Vec2(cx * s, cy * s), 0), {
         density: 1,
         friction,
         restitution: 0,
@@ -267,15 +275,25 @@ export class Board {
     const bb = fb.getBody();
     const pa = ba.getUserData()?.piece;
     const pb = bb.getUserData()?.piece;
-    if (pa && pa === this.active) {
-      pa.landed = true;
-      pa.touching.add(bb);
-    }
-    if (pb && pb === this.active) {
-      pb.landed = true;
-      pb.touching.add(ba);
-    }
     if (pa && pb) this.emit('pieceContact', pa, pb);
+  }
+
+  // True when a touching contact holds the piece from below. Also records every
+  // body the piece touches (Ivy welds to them on release).
+  _isSupported(piece) {
+    let supported = false;
+    for (let ce = piece.body.getContactList(); ce; ce = ce.next) {
+      const c = ce.contact;
+      if (!c.isTouching() || c.getFixtureA().isSensor() || c.getFixtureB().isSensor()) continue;
+      piece.touching.add(ce.other);
+      const wm = c.getWorldManifold(null);
+      if (!wm) continue;
+      // The manifold normal points from fixture A to fixture B; flip it so it
+      // points from the active piece towards the other body.
+      const ny = c.getFixtureA().getBody() === piece.body ? wm.normal.y : -wm.normal.y;
+      if (ny <= -LANDING_NORMAL_Y) supported = true;
+    }
+    return supported;
   }
 
   // ---- controls -------------------------------------------------------------

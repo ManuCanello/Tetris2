@@ -135,15 +135,15 @@ const GLYPHS = {
   ' ': '000000000000000', '.': '000000000000010', '!': '010010010000010',
 };
 
-export function drawText(g, text, x, y, color) {
+export function drawText(g, text, x, y, color, scale = 1) {
   const clean = text.toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   g.fillStyle = color;
   let cx = Math.round(x);
   for (const ch of clean) {
     const bits = GLYPHS[ch] || GLYPHS[' '];
     for (let i = 0; i < 15; i++) {
-      if (bits[i] === '1') g.fillRect(cx + (i % 3), Math.round(y) + Math.floor(i / 3), 1, 1);
+      if (bits[i] === '1') g.fillRect(cx + (i % 3) * scale, Math.round(y) + Math.floor(i / 3) * scale, scale, scale);
     }
-    cx += 4;
+    cx += 4 * scale;
   }
 }

@@ -23,7 +23,7 @@ const DICT = {
       'Mové la pieza con ← → o A D, rotá con ↑ / X (Z al revés) y bajá rápido con ↓. ' +
       'Las piezas tienen física: se deslizan, se inclinan y caen. ' +
       'Cada cierto número de piezas ganás magia: 1 = magia blanca para tu torre, 2 = magia oscura para un rival. ' +
-      'En el celular usá los botones de abajo.',
+      'En el celular: arrastrá a izquierda o derecha para mover, tocá para rotar y deslizá hacia abajo para que caiga más rápido.',
     height: 'Altura',
     goal: 'META',
     lives: 'Vidas',
@@ -43,7 +43,6 @@ const DICT = {
     dark: 'Oscura',
     you: 'Vos',
     bot: 'Bot {n}',
-    lostBlock: '¡Bloque perdido!',
     lifeLost: '¡Perdiste una vida!',
     createRoom: 'Crear sala',
     joinRoom: 'Unirse',
@@ -103,7 +102,7 @@ const DICT = {
       'Move the piece with ← → or A D, rotate with ↑ / X (Z counter-clockwise) and drop faster with ↓. ' +
       'Pieces have physics: they slide, tilt and fall. ' +
       'Every few pieces you earn magic: 1 = light magic for your tower, 2 = dark magic against a rival. ' +
-      'On mobile use the buttons at the bottom.',
+      'On mobile: drag left or right to move, tap to rotate and swipe down to drop faster.',
     height: 'Height',
     goal: 'GOAL',
     lives: 'Lives',
@@ -123,7 +122,6 @@ const DICT = {
     dark: 'Dark',
     you: 'You',
     bot: 'Bot {n}',
-    lostBlock: 'Block lost!',
     lifeLost: 'You lost a life!',
     createRoom: 'Create room',
     joinRoom: 'Join',

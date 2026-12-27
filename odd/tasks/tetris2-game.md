@@ -48,6 +48,8 @@ Out of v1 scope (not requested for the first delivery): Puzzle, Wizard Trials (5
 - [x] T9b (S5.7) Online client: ws client, lobby UI wiring, online match session, protocol hardening (L7) — worker — surfaces: client/src/net.js, client/src/online.js, client/src/main.js, client/index.html, shared/protocol.js, server/**, test/online.test.js, test/server.test.js
 - [x] T10 (S7, L5) NES-style visual redesign — inline — commit 299c8c1
 - [x] T13 (S16-S18) Remove Auto Build; race: no spawns while above the goal; fix overlapping pieces — inline
+- [ ] T15 (S19, L19) README for the GitHub repo (setup, scripts, controls, architecture) — inline — surfaces: README.md
+- [ ] T16 (S5.6, L11, L19) Bot stability: fewer collapses in long games (planner stability heuristic) — worker — surfaces: client/src/game/bot.js, test/bot.test.js
 - [x] T14 (S19) Push to GitHub ManuCanello/Tetris2 — parent
 - [x] T12 (S11-S15) Softer hitboxes/landing, no lost-block toast, smooth high-res rendering, race 3 s countdown, gesture-only mobile controls — inline
 - [x] T11 (S9, S10, S5.4) Camera follows tower zoomed out; survival without limit line; mobile tiny translucent rivals top-right — inline
@@ -87,3 +89,6 @@ Delivery strategy: ask-on-risk. Forecast > 400 authored lines; slice boundaries 
 
 - L17 evidence T13: Auto Build removed from spells, protocol allowlist (now rejected), board, match driver, i18n; its tests removed, allowlist tests updated (RED->GREEN). S17 race freezes spawns while height >= goal and resumes below (RED->GREEN). S18 physics penetration test (60 s random play, 3 seeds, margin 0.04) green before and after: overlap was visual (blocks drawn 1.00 vs 0.94 physical); now drawn at physical size. Magic cards now labelled by spell type (solo offers two light spells). 120 tests.
 - L18 evidence T14: remote origin https://github.com/ManuCanello/Tetris2.git; pushed feat/tetris2-game as main (ec15414), git ls-remote confirms refs/heads/main = local HEAD.
+- L19 (user, verbatim): "continua" — continue the open follow-ups offered in the last report: README (offered), bot stability (L11). Native review stays blocked on model config (user action).
+- L20 (T16 acceptance, parent): over 8 seeds x 60 s, normal bots lose clearly fewer pieces than the current baseline (measure baseline first) while still building height; keep existing bot tests green; no change to board.js physics.
+

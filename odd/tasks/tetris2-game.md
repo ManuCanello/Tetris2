@@ -27,7 +27,7 @@ Out of v1 scope (not requested for the first delivery): Puzzle, Wizard Trials (5
 
 - [x] T1 (S1, S6) Scaffold: Vite client root, Node server, vitest — inline — commit a2c309a
 - [x] T2 (S2, S5.1, S5.2) Physics core: pieces, planck board, active piece control, landing, height, lost blocks — inline — commit: T2 commit (test/core.test.js 9 passed)
-- [ ] T3 (S1, S4, S7, S8) Pixel-art renderer, keyboard + touch input, HUD, menus, i18n — inline
+- [x] T3 (S1, S4, S7, S8) Pixel-art renderer, keyboard + touch input, HUD, menus, i18n — inline — browser-checked (menu, game view, rivals)
 - [ ] T4 (S5.3, S5.4) Game modes Race / Survival + match loop — inline
 - [ ] T5 (S5.5) Spells and magic opportunities — inline
 - [ ] T6 (S5.6) Bots and multi-board layout — inline

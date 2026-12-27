@@ -3,10 +3,147 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="theme-color" content="#16123d" />
+    <meta name="description" content="Tetris² — physics tower building with tetrominoes and magic" />
     <title>Tetris² — Tower Wizards</title>
   </head>
   <body>
-    <div id="app"></div>
+    <!-- Main menu -->
+    <section id="screen-menu" class="screen active">
+      <h1 class="logo"><span data-i18n="title"></span></h1>
+      <p class="subtitle" data-i18n="subtitle"></p>
+      <div class="menu-buttons">
+        <button class="btn big" data-go="setup" data-i18n="play"></button>
+        <button class="btn" data-go="online" data-i18n="online"></button>
+        <button class="btn" data-go="howto" data-i18n="howToPlay"></button>
+        <button class="btn" data-go="settings" data-i18n="settings"></button>
+        <button class="btn hidden" id="btn-install" data-i18n="install"></button>
+      </div>
+    </section>
+
+    <!-- Local match setup -->
+    <section id="screen-setup" class="screen">
+      <h2 data-i18n="play"></h2>
+      <div class="choice-row" id="mode-choice">
+        <button class="card selected" data-mode="race">
+          <strong data-i18n="modeRace"></strong><small data-i18n="modeRaceDesc"></small>
+        </button>
+        <button class="card" data-mode="survival">
+          <strong data-i18n="modeSurvival"></strong><small data-i18n="modeSurvivalDesc"></small>
+        </button>
+      </div>
+      <h3 data-i18n="opponents"></h3>
+      <div class="choice-row small" id="bots-choice">
+        <button class="card" data-bots="0" data-i18n="solo"></button>
+        <button class="card selected" data-bots="1">1</button>
+        <button class="card" data-bots="2">2</button>
+        <button class="card" data-bots="3">3</button>
+      </div>
+      <div class="menu-buttons">
+        <button class="btn big" id="btn-start-local" data-i18n="start"></button>
+        <button class="btn" data-go="menu" data-i18n="back"></button>
+      </div>
+    </section>
+
+    <!-- Online lobby -->
+    <section id="screen-online" class="screen">
+      <h2 data-i18n="online"></h2>
+      <div id="online-join" class="form">
+        <label><span data-i18n="yourName"></span><input id="in-name" maxlength="12" autocomplete="off" /></label>
+        <button class="btn big" id="btn-create-room" data-i18n="createRoom"></button>
+        <div class="join-row">
+          <input id="in-code" maxlength="4" autocomplete="off" data-i18n-placeholder="roomCode" />
+          <button class="btn" id="btn-join-room" data-i18n="joinRoom"></button>
+        </div>
+      </div>
+      <div id="online-room" class="form hidden">
+        <p class="room-code"><span data-i18n="roomCode"></span>: <strong id="room-code"></strong></p>
+        <h3 data-i18n="players"></h3>
+        <ul id="room-players"></ul>
+        <div class="choice-row" id="online-mode-choice">
+          <button class="card selected" data-mode="race"><strong data-i18n="modeRace"></strong></button>
+          <button class="card" data-mode="survival"><strong data-i18n="modeSurvival"></strong></button>
+        </div>
+        <p class="hint" id="room-hint" data-i18n="hostStarts"></p>
+        <button class="btn big" id="btn-start-online" data-i18n="start"></button>
+      </div>
+      <p class="error" id="online-error"></p>
+      <div class="menu-buttons">
+        <button class="btn" id="btn-online-back" data-i18n="back"></button>
+      </div>
+    </section>
+
+    <!-- How to play -->
+    <section id="screen-howto" class="screen">
+      <h2 data-i18n="howToPlay"></h2>
+      <p class="prose" data-i18n="howToText"></p>
+      <div class="menu-buttons"><button class="btn" data-go="menu" data-i18n="back"></button></div>
+    </section>
+
+    <!-- Settings -->
+    <section id="screen-settings" class="screen">
+      <h2 data-i18n="settings"></h2>
+      <h3 data-i18n="language"></h3>
+      <div class="choice-row small" id="lang-choice">
+        <button class="card" data-lang="es">Español</button>
+        <button class="card" data-lang="en">English</button>
+      </div>
+      <div class="menu-buttons"><button class="btn" data-go="menu" data-i18n="back"></button></div>
+    </section>
+
+    <!-- Game -->
+    <section id="screen-game" class="screen game">
+      <div class="arena">
+        <div class="rivals" id="rivals"></div>
+        <div class="main-wrap">
+          <canvas id="main-canvas" class="pixel"></canvas>
+          <div class="hud">
+            <div class="hud-left">
+              <div class="hud-item"><span data-i18n="height"></span> <b id="hud-height">0</b></div>
+              <div class="hud-item" id="hud-time-wrap"><span data-i18n="time"></span> <b id="hud-time">0:00</b></div>
+              <div class="hud-lives" id="hud-lives"></div>
+            </div>
+            <div class="hud-right">
+              <span data-i18n="next"></span>
+              <canvas id="next-canvas" class="pixel"></canvas>
+              <button class="icon-btn" data-action="pause" aria-label="pause">II</button>
+            </div>
+          </div>
+          <div class="magic hidden" id="magic">
+            <div class="magic-title" data-i18n="magicReady"></div>
+            <div class="magic-cards">
+              <button class="spell light" data-action="magic1"><small data-i18n="light"></small><b id="spell-light"></b><kbd>1</kbd></button>
+              <button class="spell dark" data-action="magic2"><small data-i18n="dark"></small><b id="spell-dark"></b><kbd>2</kbd></button>
+            </div>
+          </div>
+          <div class="toasts" id="toasts"></div>
+        </div>
+      </div>
+      <div class="touch-controls" id="touch-controls">
+        <button data-action="left" aria-label="left">◀</button>
+        <button data-action="rotate" aria-label="rotate">⟳</button>
+        <button data-action="drop" aria-label="drop">▼</button>
+        <button data-action="right" aria-label="right">▶</button>
+      </div>
+
+      <div class="overlay hidden" id="overlay-pause">
+        <div class="panel">
+          <h2 data-i18n="paused"></h2>
+          <button class="btn big" id="btn-resume" data-i18n="resume"></button>
+          <button class="btn" id="btn-quit" data-i18n="quit"></button>
+        </div>
+      </div>
+      <div class="overlay hidden" id="overlay-result">
+        <div class="panel">
+          <h2 id="result-title"></h2>
+          <p id="result-detail"></p>
+          <ol id="result-ranking"></ol>
+          <button class="btn big" id="btn-again" data-i18n="playAgain"></button>
+          <button class="btn" id="btn-menu" data-i18n="menu"></button>
+        </div>
+      </div>
+    </section>
+
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

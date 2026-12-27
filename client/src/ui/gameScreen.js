@@ -1,0 +1,187 @@
+// Game screen: owns the render loop, the HUD, rival panels and input routing.
+import { BoardView, drawPreview } from '../render/renderer.js';
+import { Input } from '../input.js';
+import { t } from '../i18n.js';
+
+const $ = (id) => document.getElementById(id);
+
+function fmtTime(s) {
+  const m = Math.floor(s / 60);
+  const ss = Math.floor(s % 60).toString().padStart(2, '0');
+  return `${m}:${ss}`;
+}
+
+export class GameScreen {
+  constructor({ onQuit, onAgain }) {
+    this.onQuit = onQuit;
+    this.onAgain = onAgain;
+    this.match = null;
+    this.raf = 0;
+    this.paused = false;
+    this.mainView = new BoardView($('main-canvas'));
+    this.rivalViews = new Map();
+    this.input = new Input({
+      left: () => this.match?.control('left'),
+      right: () => this.match?.control('right'),
+      rotate: () => this.match?.control('rotate'),
+      rotateCcw: () => this.match?.control('rotateCcw'),
+      drop: (on) => this.match?.control('drop', on),
+      magic1: () => this.match?.castMagic?.(0),
+      magic2: () => this.match?.castMagic?.(1),
+      pause: () => this.togglePause(),
+    });
+    this.input.enabled = false;
+    this.input.bindButtons($('touch-controls'));
+    this.input.bindButtons($('magic'));
+    this.input.bindButtons(document.querySelector('.hud'));
+    this.input.bindGestures($('main-canvas'));
+    $('btn-resume').onclick = () => this.togglePause(false);
+    $('btn-quit').onclick = () => this.quit();
+    $('btn-menu').onclick = () => this.quit();
+    $('btn-again').onclick = () => this.onAgain?.();
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && this.match && !this.match.online) this.togglePause(true);
+    });
+  }
+
+  start(match) {
+    this.stop();
+    this.match = match;
+    this.paused = false;
+    $('overlay-pause').classList.add('hidden');
+    $('overlay-result').classList.add('hidden');
+    $('magic').classList.add('hidden');
+    $('toasts').innerHTML = '';
+    this.mainView.camTop = null;
+    this.buildRivals();
+    match.on('toast', (text, kind, playerId) => {
+      if (!playerId || playerId === match.local?.id) this.toast(text, kind);
+    });
+    match.on('end', (result) => this.showResult(result));
+    this.input.enabled = true;
+    this.last = performance.now();
+    const loop = (now) => {
+      const dt = Math.min(0.05, (now - this.last) / 1000);
+      this.last = now;
+      this.frame(dt);
+      this.raf = requestAnimationFrame(loop);
+    };
+    this.raf = requestAnimationFrame(loop);
+  }
+
+  stop() {
+    cancelAnimationFrame(this.raf);
+    this.input.enabled = false;
+    this.input.releaseAll();
+    this.match?.dispose?.();
+    this.match = null;
+  }
+
+  buildRivals() {
+    const box = $('rivals');
+    box.innerHTML = '';
+    this.rivalViews.clear();
+    for (const p of this.match.players) {
+      if (p === this.match.local) continue;
+      const el = document.createElement('div');
+      el.className = 'rival';
+      el.innerHTML = `<canvas class="pixel"></canvas><div class="tag"><span class="name"></span><b class="h"></b></div>`;
+      el.querySelector('.name').textContent = p.name;
+      box.appendChild(el);
+      this.rivalViews.set(p.id, { el, view: new BoardView(el.querySelector('canvas'), { minWide: 12, minTall: 17 }) });
+    }
+  }
+
+  frame(dt) {
+    const m = this.match;
+    if (!m) return;
+    if (!this.paused || m.online) m.update(dt);
+    const me = m.local;
+    if (me?.snapshot) {
+      this.mainView.render(me.snapshot, m.overlayFor(me), dt);
+      $('hud-height').textContent = me.snapshot.height.toFixed(1);
+      if (this.lastNext !== me.snapshot.nextKind) {
+        this.lastNext = me.snapshot.nextKind;
+        drawPreview($('next-canvas'), me.snapshot.nextKind);
+      }
+    }
+    $('hud-time').textContent = fmtTime(m.elapsed);
+    const lives = $('hud-lives');
+    if (me && me.lives != null) {
+      const key = `${me.lives}/${me.maxLives}`;
+      if (lives.dataset.key !== key) {
+        lives.dataset.key = key;
+        lives.innerHTML = '';
+        for (let i = 0; i < me.maxLives; i++) {
+          const s = document.createElement('span');
+          s.className = i < me.lives ? 'full' : 'empty';
+          s.textContent = '♥';
+          lives.appendChild(s);
+        }
+      }
+    } else if (lives.dataset.key) {
+      lives.dataset.key = '';
+      lives.innerHTML = '';
+    }
+    for (const p of m.players) {
+      const rv = this.rivalViews.get(p.id);
+      if (!rv || !p.snapshot) continue;
+      rv.view.render(p.snapshot, m.overlayFor(p), dt);
+      rv.el.querySelector('.h').textContent = p.snapshot.height.toFixed(1);
+      rv.el.classList.toggle('out', p.status === 'out');
+    }
+    this.updateMagic();
+  }
+
+  updateMagic() {
+    const offer = this.match.offerFor?.(this.match.local);
+    const box = $('magic');
+    const key = offer ? offer.join('|') : '';
+    if (box.dataset.key === key) return;
+    box.dataset.key = key;
+    box.classList.toggle('hidden', !offer);
+    if (offer) {
+      $('spell-light').textContent = t(`spell_${offer[0]}`);
+      $('spell-dark').textContent = t(`spell_${offer[1]}`);
+    }
+  }
+
+  toast(text, kind = '') {
+    const el = document.createElement('div');
+    el.className = `toast ${kind}`;
+    el.textContent = text;
+    $('toasts').appendChild(el);
+    setTimeout(() => el.remove(), 2300);
+  }
+
+  togglePause(force) {
+    if (!this.match || this.match.over) return;
+    if (this.match.online) return; // online matches cannot pause
+    this.paused = force ?? !this.paused;
+    this.input.releaseAll();
+    $('overlay-pause').classList.toggle('hidden', !this.paused);
+  }
+
+  showResult({ title, detail, ranking }) {
+    this.input.enabled = false;
+    this.input.releaseAll();
+    $('result-title').textContent = title;
+    $('result-detail').textContent = detail || '';
+    const ol = $('result-ranking');
+    ol.innerHTML = '';
+    for (const line of ranking || []) {
+      const li = document.createElement('li');
+      li.textContent = line;
+      ol.appendChild(li);
+    }
+    $('btn-again').classList.toggle('hidden', !!this.match?.online);
+    setTimeout(() => $('overlay-result').classList.remove('hidden'), 600);
+  }
+
+  quit() {
+    this.stop();
+    $('overlay-pause').classList.add('hidden');
+    $('overlay-result').classList.add('hidden');
+    this.onQuit?.();
+  }
+}

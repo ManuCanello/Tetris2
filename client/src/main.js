@@ -1,1 +1,54 @@
-document.getElementById('app').textContent = 'tetris2';
+import './style.css';
+import { applyI18n, getLang, setLang, t } from './i18n.js';
+import { Match } from './game/match.js';
+import { GameScreen } from './ui/gameScreen.js';
+import { randomSeed } from '../../shared/rng.js';
+
+const $ = (id) => document.getElementById(id);
+
+export function show(name) {
+  document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('active', s.id === `screen-${name}`));
+}
+
+function selectIn(container, attr, onPick) {
+  container.querySelectorAll(`[data-${attr}]`).forEach((btn) => {
+    btn.addEventListener('click', () => {
+      container.querySelectorAll(`[data-${attr}]`).forEach((b) => b.classList.toggle('selected', b === btn));
+      onPick(btn.dataset[attr]);
+    });
+  });
+}
+
+const setup = { mode: 'race', bots: 1 };
+
+const game = new GameScreen({
+  onQuit: () => show('menu'),
+  onAgain: () => startLocal(),
+});
+
+export function startLocal() {
+  const players = [{ id: 'me', name: t('you'), type: 'local' }];
+  for (let i = 1; i <= setup.bots; i++) players.push({ id: `bot${i}`, name: t('bot', { n: i }), type: 'bot' });
+  show('game');
+  game.start(new Match({ mode: setup.mode, seed: randomSeed(), players }));
+}
+
+function init() {
+  document.documentElement.lang = getLang();
+  applyI18n(document);
+  const touch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+  document.body.classList.toggle('touch', touch);
+  window.addEventListener('touchstart', () => document.body.classList.add('touch'), { once: true });
+
+  document.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => show(b.dataset.go)));
+  selectIn($('mode-choice'), 'mode', (m) => (setup.mode = m));
+  selectIn($('bots-choice'), 'bots', (n) => (setup.bots = Number(n)));
+  selectIn($('lang-choice'), 'lang', (l) => setLang(l));
+  $('lang-choice').querySelector(`[data-lang="${getLang()}"]`)?.classList.add('selected');
+  $('btn-start-local').addEventListener('click', startLocal);
+}
+
+init();
+
+// Dev-only hook for automated QA (hidden tabs throttle requestAnimationFrame).
+if (import.meta.env.DEV) window.__tetris = { game, show, setup };

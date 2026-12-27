@@ -102,17 +102,15 @@
         <div class="rivals" id="rivals"></div>
         <div class="main-wrap">
           <canvas id="main-canvas" class="pixel"></canvas>
+          <!-- HUD, left to right: pause, height + time (+ lives), next piece only (S22). -->
           <div class="hud">
+            <button class="icon-btn" data-action="pause" aria-label="pause">II</button>
             <div class="hud-left">
               <div class="hud-item"><span data-i18n="height"></span> <b id="hud-height">0</b></div>
               <div class="hud-item" id="hud-time-wrap"><span data-i18n="time"></span> <b id="hud-time">0:00</b></div>
               <div class="hud-lives" id="hud-lives"></div>
             </div>
-            <div class="hud-right">
-              <span data-i18n="next"></span>
-              <canvas id="next-canvas" class="pixel"></canvas>
-              <button class="icon-btn" data-action="pause" aria-label="pause">II</button>
-            </div>
+            <canvas id="next-canvas" class="pixel" aria-label="next"></canvas>
           </div>
           <div class="magic hidden" id="magic">
             <div class="magic-title" data-i18n="magicReady"></div>

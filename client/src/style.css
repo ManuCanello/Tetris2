@@ -148,7 +148,7 @@ input:focus { border-color: var(--blue-light); }
 
 .hud {
   position: absolute; left: 0; right: 0; top: 0;
-  display: flex; justify-content: space-between; align-items: flex-start; gap: 8px;
+  display: flex; justify-content: flex-start; align-items: flex-start; gap: 10px;
   padding: 8px; pointer-events: none; font-size: 10px;
 }
 .hud-left { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
@@ -162,10 +162,9 @@ input:focus { border-color: var(--blue-light); }
 .hud-lives:empty { display: none; }
 .hud-lives .full { color: var(--red); }
 .hud-lives .empty { color: var(--grey-dark); }
-.hud-right { display: flex; flex-direction: column; gap: 4px; align-items: flex-end; color: var(--red); text-transform: uppercase; }
-.hud-right > span { color: var(--orange); text-shadow: 2px 2px 0 var(--red); font-size: 12px; }
-#next-canvas { width: 56px; height: 56px; background: var(--black); }
-.icon-btn { pointer-events: auto; width: 40px; height: 40px; margin-top: 4px; padding: 0; }
+/* Next piece: just the piece, twice the previous size (S22). */
+#next-canvas { width: 112px; height: 112px; }
+.icon-btn { pointer-events: auto; width: 40px; height: 40px; padding: 0; flex: none; }
 
 .magic {
   position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%);
@@ -214,7 +213,7 @@ input:focus { border-color: var(--blue-light); }
   .main-wrap { order: 0; flex: 1; }
   .rivals {
     position: absolute; z-index: 2;
-    top: calc(var(--frame) + 128px); right: calc(var(--frame) + 6px);
+    top: calc(var(--frame) + 8px); right: calc(var(--frame) + 6px);
     flex-direction: column; gap: 4px; width: 46px;
     opacity: 0.55; pointer-events: none;
   }

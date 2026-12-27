@@ -25,7 +25,7 @@ Stack decided with the user: vanilla JS front built by Vite, Node + `ws` server,
 - S12 (L14): "Quitar la alerta de bloque perdidos."
 - S13 (L14): "Ver como hacer para que no se pixele una pieza cuando se mueve."
 - S14 (L14): "Cuando en el modo carrea se pasa la linea, debe haber un conteo de que la torre debe cumplir por encima en del objetivo 3 segundos."
-- S15 (L14): "Cambiar controles mobile, deberan ser por gestos: izq der mueven, click rota la pieza, deslizar hacia abajo hace que caiga mas rapido"
+- S15 (L14, superseded by L30 "en mobile, vuelve a los controloes anteriores": on-screen button bar is back): "Cambiar controles mobile, deberan ser por gestos: izq der mueven, click rota la pieza, deslizar hacia abajo hace que caiga mas rapido"
 - S16 (L16): "quita el autobuild"
 - S17 (L16): "cuando se supera el limiete en el modo de juego carrera, se deberan dejar de aparecer las piezas."
 - S18 (L16): "Algunas piezas se superponen."
@@ -33,6 +33,7 @@ Stack decided with the user: vanilla JS front built by Vite, Node + `ws` server,
 - S20 (L21): "levantemos el proyecto, y configuremos el deploy automatico. usemos el subdominio tetris2.manuelcanello.dev." + "levanta el server sin tocar nada de lo que ya esta levantado". Decisions (L22): own port, no subdomain for now, automatic deploy on push to main.
 - S21 (L25): "cuando es desktop, siempre se debe ver mas grande la pantalla de uno, no la del otro"
 - S22 (L27): "el menu de pausa debe estar arriba al izquierda, luego altura y tiempo, y luego lo de siguiente (Solo la pieza y x2 de grande)"
+- S23 (L30): "empieza a trabajar en el modo puzzle" (tetris2.md §2.3)
 - S8: UI language — user answer "Ambos (i18n)" (Spanish and English with selector).
 
 Out of v1 scope (not requested for the first delivery): Puzzle, Wizard Trials (50), tournaments, cosmetics/DLC, same-device local multiplayer.
@@ -105,3 +106,5 @@ Delivery strategy: ask-on-risk. Forecast > 400 authored lines; slice boundaries 
 - L27 (user, verbatim): "el menu de pausa debe estar arriba al izquierda, luego altura y tiempo, y luego lo de siguiente (Solo la pieza y x2 de grande)"
 - L28 evidence S22: HUD row pause (x=20) -> height/time/lives (x=70) -> next piece canvas only, 112 px (was 56 px with a label) at x=216; NEXT label removed; mobile rivals moved up to the free top-right corner. Browser-checked.
 - L29 (user, verbatim): "uno debajo del otro debe estar" (S22 HUD items stacked vertically, top-left).
+- L30 (user, verbatim): "en mobile, vuelve a los controloes anteriores. Despliega todo eso y luego empieza a trabajar en el modo puzzle"
+- L31 evidence L30: mobile button bar restored (markup, styles, bindButtons) with the canvas tap/drag as an extra; browser check in a 390x844 view: bar at the bottom, left -0.5, rotate +90 deg, drop held on/off. How-to text and README back to buttons.

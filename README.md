@@ -2,7 +2,7 @@
 
 Competitive physics tower-building with tetrominoes and magic, in the spirit of
 *Tricky Towers*, with an NES Tetris look. Web game and installable PWA, playable
-on desktop (keyboard) and mobile (touch gestures), solo, against bots or online.
+on desktop (keyboard) and mobile (on-screen buttons), solo, against bots or online.
 
 The full game design lives in [`tetris2.md`](tetris2.md) (Spanish).
 
@@ -75,9 +75,9 @@ Rollback: on the server, `cd /opt/tetris2` and run
 
 | Action | Keyboard | Touch |
 |---|---|---|
-| Move | ← → or A D | drag left / right |
-| Rotate | ↑, W or X (Z counter-clockwise) | tap |
-| Drop faster | ↓ or S | swipe down and hold |
+| Move | ← → or A D | ◀ ▶ buttons |
+| Rotate | ↑, W or X (Z counter-clockwise) | ⟳ button |
+| Drop faster | ↓ or S | ▼ button (hold) |
 | Light / dark magic | 1 / 2 (or Q / E) | tap the card |
 | Pause | Esc or P | pause button |
 

@@ -36,9 +36,10 @@ export class GameScreen {
       pause: () => this.togglePause(),
     });
     this.input.enabled = false;
+    this.input.bindButtons($('touch-controls'));
     this.input.bindButtons($('magic'));
     this.input.bindButtons(document.querySelector('.hud'));
-    this.input.bindGestures(document.querySelector('.main-wrap'));
+    this.input.bindGestures($('main-canvas')); // extra: tap rotates, drag moves
     $('btn-resume').onclick = () => this.togglePause(false);
     $('btn-quit').onclick = () => this.quit();
     $('btn-menu').onclick = () => this.quit();

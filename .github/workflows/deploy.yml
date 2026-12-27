@@ -56,6 +56,7 @@ jobs:
   deploy:
     needs: image
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
       packages: read # the server pulls the (private) image with this run's token
@@ -80,31 +81,40 @@ jobs:
           echo "Could not reach the server over SSH (check VPS_HOST and the server firewall)."
           exit 1
       - name: Upload compose file
-        run: scp -i ~/.ssh/deploy_key -o IdentitiesOnly=yes compose.prod.yaml deploy@"$SERVER":/opt/tetris2/compose.prod.yaml
+        run: scp -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=20 compose.prod.yaml deploy@"$SERVER":/opt/tetris2/compose.prod.yaml
       - name: Update the server
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHCR_USER: ${{ github.actor }}
         run: |
-          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes deploy@"$SERVER" bash -s <<EOF
+          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=20 deploy@"$SERVER" bash -s <<EOF
           set -euo pipefail
           cd /opt/tetris2
-          # Registry session only for this deploy.
-          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
-          docker pull "$IMAGE"
-          docker logout ghcr.io
-          # Remember the running and previous image (manual rollback: IMAGEN=<previous> docker compose up -d).
-          PREVIOUS=\$(grep '^IMAGEN=' .env 2>/dev/null | cut -d= -f2- || true)
+          # Registry login in a throw-away docker config: the shared deploy user's
+          # own login (used by other projects) is never read, changed or removed.
+          REGISTRY_CONFIG="\$(mktemp -d)"
+          trap 'rm -rf "\$REGISTRY_CONFIG"' EXIT
+          echo "$GHCR_TOKEN" | DOCKER_CONFIG="\$REGISTRY_CONFIG" docker login ghcr.io -u "$GHCR_USER" --password-stdin >/dev/null
+          DOCKER_CONFIG="\$REGISTRY_CONFIG" docker pull "$IMAGE"
+          rm -rf "\$REGISTRY_CONFIG"
+          # Remember the running and previous image (manual rollback in README).
+          # Re-running the same image keeps the real previous one.
+          CURRENT=\$(grep '^IMAGEN=' .env 2>/dev/null | cut -d= -f2- || true)
+          PREVIOUS=\$(grep '^IMAGEN_PREVIOUS=' .env 2>/dev/null | cut -d= -f2- || true)
+          if [ "\$CURRENT" != "$IMAGE" ]; then PREVIOUS="\$CURRENT"; fi
           printf 'IMAGEN=%s\nIMAGEN_PREVIOUS=%s\n' "$IMAGE" "\$PREVIOUS" > .env.new
           install -m 600 .env.new .env && rm .env.new
           docker compose -f compose.prod.yaml up -d </dev/null
           # Fail instead of a false green if the old image is still running.
           RUNNING=\$(docker inspect --format '{{.Config.Image}}' \$(docker compose -f compose.prod.yaml ps -q app))
           [ "\$RUNNING" = "$IMAGE" ] || { echo "Still running \$RUNNING, not $IMAGE"; exit 1; }
-          # Remove only old tetris2 images; never prune images of other projects.
+          # Delete only old tetris2 images (never images of other projects).
           docker images ghcr.io/manucanello/tetris2 --format '{{.Repository}}:{{.Tag}}' | grep -v -x -e "$IMAGE" -e "\$PREVIOUS" | xargs -r docker rmi >/dev/null 2>&1 || true
           EOF
       - name: Check the game answers
         run: |
           for i in 1 2 3 4 5 6; do
-            code=$(curl -s -o /dev/null -w '%{http_code}' "http://$SERVER:8081/" || true)
+            code=$(curl -s --max-time 10 -o /dev/null -w '%{http_code}' "http://$SERVER:8081/" || true)
             [ "$code" = "200" ] && exit 0
             sleep 10
           done

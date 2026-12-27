@@ -539,7 +539,7 @@ describe('puzzle mode (S23)', () => {
     return c;
   }
 
-  it('touching the limit ends the turn with the score at that point (S23.2)', () => {
+  it('touching the limit ends the turn; the pieces that touched it vanish and do not count (S23.2, S28)', () => {
     const m = new Match({ mode: 'puzzle', seed: 4, limitHeight: 2 });
     const { toasts } = record(m);
     const me = m.local;
@@ -547,14 +547,19 @@ describe('puzzle mode (S23)', () => {
     expect(m.overlayFor(me)).toMatchObject({ limitY: 2, limitLabel: t('limit'), dead: false });
     expect(m.overlayFor(me).goalY).toBeUndefined();
     const c = counter(me.board);
+    const removed = [];
+    const landedSet = new Set();
+    me.board.on('landed', (p) => landedSet.add(p));
+    me.board.on('removed', (p) => removed.push(p));
     m.control('drop', true);
-    let atFinish = null;
-    expect(runUntil(m, () => {
-      if (me.status === 'finished' && !atFinish) atFinish = { ...c, height: me.board.getTowerHeight() };
-      return !!atFinish;
-    }, 90)).toBe(true);
-    expect(atFinish.height).toBeGreaterThanOrEqual(2);
-    expect(me.finalScore).toBe(atFinish.landed - atFinish.lost);
+    expect(runUntil(m, () => me.status === 'finished', 90)).toBe(true);
+    // Placed pieces that vanished at the limit (the falling piece is not one of them).
+    const touched = removed.filter((p) => landedSet.has(p));
+    expect(touched.length).toBeGreaterThanOrEqual(1); // the piece(s) at the limit are gone
+    for (const p of touched) expect(me.board.pieces).not.toContain(p);
+    expect(me.board.getTowerHeight()).toBeLessThan(2); // nothing left touching the limit
+    expect(me.board.platformTop).toBe(0); // vanishing is not a fall: no terrain raise
+    expect(me.finalScore).toBe(c.landed - c.lost - touched.length);
     expect(me.score).toBe(me.finalScore);
     expect(me.finishTime).toBeCloseTo(m.elapsed, 5);
     expect(me.board.frozen).toBe(true);
@@ -564,7 +569,7 @@ describe('puzzle mode (S23)', () => {
     me.board.on('spawn', () => spawns++);
     run(m, 2);
     expect(spawns).toBe(0);
-    expect(me.score).toBe(atFinish.landed - atFinish.lost);
+    expect(me.score).toBe(me.finalScore);
   }, 60000);
 
   it('a lost piece subtracts 1 and raises the terrain 1 block smoothly (S23.3, S23.5)', () => {
@@ -619,15 +624,18 @@ describe('puzzle mode (S23)', () => {
     expect(ends).toHaveLength(1);
   }, 120000);
 
-  it('magic offers only Ivy, as a single card, with or without rivals (S23.6)', () => {
+  it('Ivy is available from the start, only Ivy, and can be used once (S23.6, S30)', () => {
     const solo = new Match({ mode: 'puzzle', seed: 11, limitHeight: 40 });
-    expect(landLocal(solo, 7)).toBe(true);
-    expect(solo.offerFor(solo.local)).toEqual(['ivy']);
+    expect(solo.offerFor(solo.local)).toEqual(['ivy']); // no need to land 7 pieces
     expect(solo.castMagic(1)).toBe(false);
     expect(solo.offerFor(solo.local)).toEqual(['ivy']);
     runUntil(solo, () => solo.local.board.active, 5);
     expect(solo.castMagic(0)).toBe(true);
     expect(solo.local.board.active.mods.ivy).toBe(true);
+    expect(solo.offerFor(solo.local)).toBeNull();
+    expect(landLocal(solo, 14)).toBe(true); // two more "every 7" milestones
+    expect(solo.offerFor(solo.local)).toBeNull(); // used once: never offered again
+    expect(solo.castMagic(0)).toBe(false);
 
     const m = new Match({
       mode: 'puzzle',
@@ -635,10 +643,9 @@ describe('puzzle mode (S23)', () => {
       players: [
         { id: 'me', name: 'You', type: 'local' },
         { id: 'b1', name: 'B1', type: 'bot' },
-        { id: 'b2', name: 'B2', type: 'bot' },
       ],
     });
-    for (let i = 0; i < 20; i++) expect(m.grantOffer(m.local)).toEqual(['ivy']);
+    expect(m.offerFor(m.players[1])).toEqual(['ivy']); // bots get it too
     expect(m.applyIncomingSpell('large', 'Ana')).toBe(false);
   }, 30000);
 

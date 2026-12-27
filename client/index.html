@@ -30,6 +30,7 @@
     <section id="screen-setup" class="screen">
       <h2 data-i18n="play"></h2>
       <div class="choice-row" id="mode-choice">
+          <button class="mode-arrow" data-dir="-1" aria-label="previous mode">◀</button>
         <button class="card selected" data-mode="race">
           <strong data-i18n="modeRace"></strong><small data-i18n="modeRaceDesc"></small>
         </button>
@@ -39,7 +40,8 @@
         <button class="card" data-mode="puzzle">
           <strong data-i18n="modePuzzle"></strong><small data-i18n="modePuzzleDesc"></small>
         </button>
-      </div>
+        <button class="mode-arrow" data-dir="1" aria-label="next mode">▶</button>
+        </div>
       <h3 data-i18n="opponents"></h3>
       <div class="choice-row small" id="bots-choice">
         <button class="card" data-bots="0" data-i18n="solo"></button>
@@ -69,9 +71,11 @@
         <h3 data-i18n="players"></h3>
         <ul id="room-players"></ul>
         <div class="choice-row" id="online-mode-choice">
+          <button class="mode-arrow" data-dir="-1" aria-label="previous mode">◀</button>
           <button class="card selected" data-mode="race"><strong data-i18n="modeRace"></strong></button>
           <button class="card" data-mode="survival"><strong data-i18n="modeSurvival"></strong></button>
           <button class="card" data-mode="puzzle"><strong data-i18n="modePuzzle"></strong></button>
+          <button class="mode-arrow" data-dir="1" aria-label="next mode">▶</button>
         </div>
         <p class="hint" id="room-hint" data-i18n="hostStarts"></p>
         <button class="btn big" id="btn-start-online" data-i18n="start"></button>

@@ -80,6 +80,10 @@ export class Match {
       return player;
     });
     this.local = this.players.find((p) => p.type === 'local');
+    // Puzzle: Ivy is ready from the start and can be cast once (S30).
+    if (this.mode === 'puzzle') {
+      for (const p of this.players) if (p.board) p.offer = ['ivy'];
+    }
   }
 
   on(event, fn) {
@@ -130,7 +134,8 @@ export class Match {
     if (this.over || p.status !== 'playing') return;
     p.landedCount++;
     if (this.mode === 'puzzle') p.score++;
-    if (p.landedCount % MAGIC_EVERY === 0 && !p.offer) this.grantOffer(p);
+    // Puzzle has no periodic offers: its single Ivy is granted at the start (S30).
+    if (this.mode !== 'puzzle' && p.landedCount % MAGIC_EVERY === 0 && !p.offer) this.grantOffer(p);
   }
 
   // Rivals of `p` that are still playing.
@@ -298,6 +303,14 @@ export class Match {
     if (p.board.getTowerHeight() < this.limitY - 1e-9) return;
     p.status = 'finished';
     p.finishTime = this.elapsed;
+    // The pieces that touched the limit vanish and do not count (S28). Removing
+    // them is not a fall: no point lost twice and no terrain raise.
+    for (const piece of p.board.placedOrder.slice()) {
+      if (piece.state === 'placed' && pieceTop(piece) >= this.limitY - 1e-9) {
+        p.board.removePiece(piece, 'removed');
+        p.score--;
+      }
+    }
     p.finalScore = p.score;
     p.offer = null; // a finished turn can no longer cast
     p.magicDelay = null;
@@ -441,3 +454,14 @@ export class Match {
   }
 }
 
+// Highest point of a piece's fixtures (world coordinates).
+function pieceTop(piece) {
+  let top = -Infinity;
+  const xf = piece.body.getTransform();
+  const aabb = new AABB();
+  for (let f = piece.body.getFixtureList(); f; f = f.getNext()) {
+    f.getShape().computeAABB(aabb, xf, 0);
+    top = Math.max(top, aabb.upperBound.y);
+  }
+  return top;
+}

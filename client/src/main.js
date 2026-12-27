@@ -51,6 +51,16 @@ function init() {
   selectIn($('lang-choice'), 'lang', (l) => setLang(l));
   $('lang-choice').querySelector(`[data-lang="${getLang()}"]`)?.classList.add('selected');
   $('btn-start-local').addEventListener('click', startLocal);
+
+  // Mobile mode picker (S29): an arrow selects the previous/next mode card by
+  // clicking it, so the setup and lobby handlers stay the single source of truth.
+  document.querySelectorAll('.mode-arrow').forEach((arrow) => {
+    arrow.addEventListener('click', () => {
+      const cards = [...arrow.parentElement.querySelectorAll('[data-mode]')];
+      const i = Math.max(0, cards.findIndex((c) => c.classList.contains('selected')));
+      cards[(i + Number(arrow.dataset.dir) + cards.length) % cards.length].click();
+    });
+  });
   online = initOnline({ game, show });
 
   const install = $('btn-install');

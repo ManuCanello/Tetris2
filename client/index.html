@@ -19,7 +19,7 @@
       <p class="subtitle" data-i18n="subtitle"></p>
       <div class="menu-buttons">
         <button class="btn big" data-go="setup" data-i18n="play"></button>
-        <button class="btn" data-go="online" data-i18n="online"></button>
+        <button class="btn" id="btn-online" data-i18n="online"></button>
         <button class="btn" data-go="howto" data-i18n="howToPlay"></button>
         <button class="btn" data-go="settings" data-i18n="settings"></button>
         <button class="btn hidden" id="btn-install" data-i18n="install"></button>
@@ -148,6 +148,8 @@
         </div>
       </div>
     </section>
+
+    <div class="toasts" id="global-toasts" style="position: fixed; z-index: 50"></div>
 
     <script type="module" src="/src/main.js"></script>
   </body>

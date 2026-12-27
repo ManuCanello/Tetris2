@@ -8,6 +8,16 @@ export const MAX_RAW_BYTES = 64 * 1024;
 export const MAX_NAME = 12;
 export const MAX_ID = 32;
 export const STATE_RATE_PER_SEC = 15;
+export const SPELL_RATE_PER_SEC = 2;
+export const MAX_HEIGHT = 1000; // blocks; state.height must be within 0..MAX_HEIGHT
+export const MAX_LIVES = 3; // state.lives must be within 0..MAX_LIVES (or null when the mode has no lives)
+export const WS_PATH = '/ws';
+// Spell ids (duplicated from the client spell engine on purpose: no client imports here).
+export const LIGHT_SPELLS = ['petrify', 'ivy', 'towerPiece', 'autoBuild', 'extraLife', 'undo'];
+export const DARK_SPELLS = ['large', 'mystery', 'slowDown', 'fastBrick', 'iceBrick', 'autoRotate', 'noRotate',
+  'bubble', 'ghosts', 'mist', 'grass'];
+export const COMBO_SPELLS = ['super', 'superDuper'];
+export const SPELL_IDS = [...LIGHT_SPELLS, ...DARK_SPELLS, ...COMBO_SPELLS];
 export const MODES = ['race', 'survival'];
 export const PLAYER_STATUSES = ['playing', 'finished', 'out'];
 export const RESULT_STATUSES = ['finished', 'out'];
@@ -28,6 +38,7 @@ const CODE_RE = new RegExp(`^[${CODE_ALPHABET}]{${CODE_LENGTH}}$`);
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 const isId = (v) => typeof v === 'string' && v.length > 0 && v.length <= MAX_ID;
+const inRange = (v, min, max) => isNum(v) && v >= min && v <= max;
 
 // Validates and normalizes an already-decoded message. Returns {ok, msg} or {ok:false, code}.
 export function validateClientMessage(m) {
@@ -49,7 +60,8 @@ export function validateClientMessage(m) {
     case MSG.MODE:
       return MODES.includes(m.mode) ? { ok: true, msg: { t: m.t, mode: m.mode } } : BAD;
     case MSG.STATE: {
-      if (!(m.snap !== null && typeof m.snap === 'object') || !isNum(m.height) || !isNum(m.lives)
+      if (!isObj(m.snap) || !inRange(m.height, 0, MAX_HEIGHT)
+        || !(m.lives === null || inRange(m.lives, 0, MAX_LIVES))
         || !PLAYER_STATUSES.includes(m.status)) return BAD;
       let size;
       try { size = JSON.stringify(m.snap).length; } catch { return BAD; }
@@ -57,7 +69,7 @@ export function validateClientMessage(m) {
       return { ok: true, msg: { t: m.t, snap: m.snap, height: m.height, lives: m.lives, status: m.status } };
     }
     case MSG.SPELL:
-      if (!isId(m.target) || !isId(m.spell)) return BAD;
+      if (!isId(m.target) || !SPELL_IDS.includes(m.spell)) return BAD;
       return { ok: true, msg: { t: m.t, target: m.target, spell: m.spell } };
     case MSG.RESULT:
       if (!RESULT_STATUSES.includes(m.status) || !isNum(m.time)) return BAD;

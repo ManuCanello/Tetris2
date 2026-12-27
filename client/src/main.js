@@ -5,6 +5,7 @@ import { Match } from './game/match.js';
 import { GameScreen } from './ui/gameScreen.js';
 import { randomSeed } from '../../shared/rng.js';
 import { registerPWA } from './pwa.js';
+import { initOnline } from './online.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -23,8 +24,10 @@ function selectIn(container, attr, onPick) {
 
 const setup = { mode: 'race', bots: 1 };
 
+let online = null;
+
 const game = new GameScreen({
-  onQuit: () => show('menu'),
+  onQuit: () => { if (!online?.handleQuit()) show('menu'); },
   onAgain: () => startLocal(),
 });
 
@@ -48,6 +51,7 @@ function init() {
   selectIn($('lang-choice'), 'lang', (l) => setLang(l));
   $('lang-choice').querySelector(`[data-lang="${getLang()}"]`)?.classList.add('selected');
   $('btn-start-local').addEventListener('click', startLocal);
+  online = initOnline({ game, show });
 
   const install = $('btn-install');
   registerPWA({

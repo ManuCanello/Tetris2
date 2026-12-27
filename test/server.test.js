@@ -2,8 +2,10 @@ import { describe, it, expect, afterEach } from 'vitest';
 import http from 'node:http';
 import WebSocket from 'ws';
 import { createLobby } from '../server/rooms.js';
-import { attachGameServer } from '../server/ws.js';
-import { parseClientMessage, MAX_PLAYERS, CODE_ALPHABET, MSG } from '../shared/protocol.js';
+import { attachGameServer, isGamePath } from '../server/ws.js';
+import {
+  parseClientMessage, validateClientMessage, MAX_PLAYERS, CODE_ALPHABET, MSG, SPELL_IDS, SPELL_RATE_PER_SEC,
+} from '../shared/protocol.js';
 
 function setup(opts = {}) {
   let t = 0;
@@ -69,6 +71,76 @@ describe('protocol', () => {
       JSON.stringify({ t: 'state', snap: { a: 'x'.repeat(70000) }, height: 1, lives: 3, status: 'playing' }),
     ];
     for (const raw of bad) expect(parseClientMessage(raw)).toEqual({ ok: false, code: 'badRequest' });
+  });
+});
+
+describe('protocol hardening (L7)', () => {
+  const st = (o) => ({ t: 'state', snap: { pieces: [] }, height: 3, lives: 2, status: 'playing', ...o });
+  const BAD = { ok: false, code: 'badRequest' };
+
+  it('allowlists the exact spell ids from L4', () => {
+    expect(SPELL_IDS).toEqual([
+      'petrify', 'ivy', 'towerPiece', 'autoBuild', 'extraLife', 'undo',
+      'large', 'mystery', 'slowDown', 'fastBrick', 'iceBrick', 'autoRotate', 'noRotate', 'bubble', 'ghosts', 'mist', 'grass',
+      'super', 'superDuper',
+    ]);
+    for (const spell of SPELL_IDS) {
+      expect(validateClientMessage({ t: 'spell', target: 'p1', spell })).toEqual({ ok: true, msg: { t: 'spell', target: 'p1', spell } });
+    }
+    for (const spell of ['nuke', 'MIST', '__proto__', 'constructor', '', 'mist ']) {
+      expect(validateClientMessage({ t: 'spell', target: 'p1', spell })).toEqual(BAD);
+    }
+  });
+
+  it('range-checks height (0..1000) and lives (0..3, null when the mode has no lives)', () => {
+    for (const height of [0, 0.5, 1000]) expect(validateClientMessage(st({ height })).ok).toBe(true);
+    for (const lives of [0, 3, null]) expect(validateClientMessage(st({ lives })).ok).toBe(true);
+    for (const height of [-0.1, 1000.1, 1e9, Infinity, NaN, null]) expect(validateClientMessage(st({ height }))).toEqual(BAD);
+    for (const lives of [-1, 4, 99, Infinity, '3', undefined]) expect(validateClientMessage(st({ lives }))).toEqual(BAD);
+  });
+
+  it('rejects array (and non-object) snapshots', () => {
+    for (const snap of [[], [1, 2], 'x', 5, null, true]) expect(validateClientMessage(st({ snap }))).toEqual(BAD);
+    expect(parseClientMessage(JSON.stringify(st({ snap: [] })))).toEqual(BAD);
+  });
+
+  it('rate-limits spells to 2/s per client (extra spells silently dropped)', () => {
+    expect(SPELL_RATE_PER_SEC).toBe(2);
+    const env = setup();
+    const { host, others } = roomOf(env, 3);
+    host.send({ t: 'start' });
+    [host, ...others].forEach((c) => c.clear());
+    for (let i = 0; i < 6; i++) host.send({ t: 'spell', target: others[0].id, spell: 'mist' });
+    expect(others[0].all('spell')).toHaveLength(2);
+    expect(host.all('error')).toHaveLength(0);
+    // per client: another sender still has its own budget
+    others[1].send({ t: 'spell', target: others[0].id, spell: 'grass' });
+    expect(others[0].all('spell')).toHaveLength(3);
+    env.clock.advance(1001);
+    host.send({ t: 'spell', target: others[0].id, spell: 'bubble' });
+    expect(others[0].all('spell')).toHaveLength(4);
+    expect(others[0].last('spell')).toEqual({ t: 'spell', from: host.id, spell: 'bubble' });
+  });
+
+  it('bad state/spell messages answer badRequest and are not relayed', () => {
+    const env = setup();
+    const { host, others } = roomOf(env, 2);
+    host.send({ t: 'start' });
+    [host, ...others].forEach((c) => c.clear());
+    host.send(st({ snap: [] }));
+    host.send(st({ height: 5000 }));
+    host.send(st({ lives: 7 }));
+    host.send({ t: 'spell', target: others[0].id, spell: 'nuke' });
+    expect(host.all('error')).toEqual(Array(4).fill({ t: 'error', code: 'badRequest' }));
+    expect(others[0].all('state')).toHaveLength(0);
+    expect(others[0].all('spell')).toHaveLength(0);
+    host.send(st({ lives: null }));
+    expect(others[0].last('state')).toEqual({ ...st({ lives: null }), from: host.id });
+  });
+
+  it('matches the /ws path exactly, allowing a query string', () => {
+    for (const url of ['/ws', '/ws?x=1', '/ws?']) expect(isGamePath(url)).toBe(true);
+    for (const url of ['/wsx', '/ws/', '/ws/abc', '/foo/ws', '/', '', undefined, '/WS', '/wss?x']) expect(isGamePath(url)).toBe(false);
   });
 });
 
@@ -267,5 +339,29 @@ describe('ws integration', () => {
     expect(sa).toEqual(sb);
     expect(sa.players).toEqual([{ id: wa.id, name: 'Ana' }, { id: wb.id, name: 'Bob' }]);
     expect(Number.isInteger(sa.seed)).toBe(true);
+  }, 10000);
+
+  it('accepts /ws with a query string and ignores other upgrade paths', async () => {
+    server = http.createServer();
+    const wss = attachGameServer(server);
+    server.on('close', () => wss.close());
+    // Stand-in for other upgrade handlers (e.g. Vite HMR): reject what the game server leaves alone.
+    server.on('upgrade', (req, socket) => {
+      if (!isGamePath(req.url)) socket.end('HTTP/1.1 400 Bad Request\r\n\r\n');
+    });
+    await new Promise((r) => server.listen(0, '127.0.0.1', r));
+    const { port } = server.address();
+    const ok = new WebSocket(`ws://127.0.0.1:${port}/ws?v=1`);
+    sockets.push(ok);
+    const first = await new Promise((res, rej) => { ok.once('message', (d) => res(JSON.parse(String(d)))); ok.once('error', rej); });
+    expect(first.t).toBe('welcome');
+    const bad = new WebSocket(`ws://127.0.0.1:${port}/wsx`);
+    sockets.push(bad);
+    const outcome = await new Promise((res) => {
+      bad.once('open', () => res('open'));
+      bad.once('error', () => res('rejected'));
+    });
+    expect(outcome).toBe('rejected');
+    expect(wss.clients.size).toBe(1);
   }, 10000);
 });

@@ -1,7 +1,7 @@
 // Transport-agnostic lobby: rooms, host rules, relays and match results.
 // `connect(send)` registers a client whose outgoing messages go through `send(obj)`.
 import {
-  MAX_PLAYERS, CODE_ALPHABET, CODE_LENGTH, STATE_RATE_PER_SEC, MSG, ERR, validateClientMessage,
+  MAX_PLAYERS, CODE_ALPHABET, CODE_LENGTH, STATE_RATE_PER_SEC, SPELL_RATE_PER_SEC, MSG, ERR, validateClientMessage,
 } from '../shared/protocol.js';
 
 const DEFAULT_NAME = 'Player';
@@ -14,6 +14,14 @@ export function createLobby({ now = Date.now, random = Math.random } = {}) {
   const send = (client, msg) => { try { client.send(msg); } catch { /* transport gone */ } };
   const error = (client, code) => send(client, { t: MSG.ERROR, code });
   const broadcast = (room, msg) => room.players.forEach((id) => send(clients.get(id), msg));
+  // Sliding one-second window; returns false (and records nothing) when the budget is spent.
+  const allow = (times, max) => {
+    const t = now();
+    while (times.length && t - times[0] >= 1000) times.shift();
+    if (times.length >= max) return false;
+    times.push(t);
+    return true;
+  };
 
   function roomView(room) {
     return {
@@ -112,10 +120,7 @@ export function createLobby({ now = Date.now, random = Math.random } = {}) {
     [MSG.STATE](c, m) {
       const room = c.room;
       if (!room || !room.started) return;
-      const t = now();
-      c.stateTimes = c.stateTimes.filter((x) => t - x < 1000);
-      if (c.stateTimes.length >= STATE_RATE_PER_SEC) return; // silently dropped
-      c.stateTimes.push(t);
+      if (!allow(c.stateTimes, STATE_RATE_PER_SEC)) return; // silently dropped
       room.match.heights.set(c.id, m.height);
       const out = { t: MSG.STATE, from: c.id, snap: m.snap, height: m.height, lives: m.lives, status: m.status };
       room.players.forEach((id) => { if (id !== c.id) send(clients.get(id), out); });
@@ -123,6 +128,7 @@ export function createLobby({ now = Date.now, random = Math.random } = {}) {
     [MSG.SPELL](c, m) {
       const room = c.room;
       if (!room || !room.started || m.target === c.id || !room.players.includes(m.target)) return;
+      if (!allow(c.spellTimes, SPELL_RATE_PER_SEC)) return; // silently dropped
       send(clients.get(m.target), { t: MSG.SPELL, from: c.id, spell: m.spell });
     },
     [MSG.RESULT](c, m) {
@@ -150,7 +156,7 @@ export function createLobby({ now = Date.now, random = Math.random } = {}) {
   return {
     connect(sendFn) {
       const id = 'p' + nextId++;
-      const client = { id, name: DEFAULT_NAME, send: sendFn, room: null, stateTimes: [] };
+      const client = { id, name: DEFAULT_NAME, send: sendFn, room: null, stateTimes: [], spellTimes: [] };
       clients.set(id, client);
       send(client, { t: MSG.WELCOME, id });
       return id;

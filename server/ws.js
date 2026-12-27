@@ -1,15 +1,22 @@
 // Attaches the WebSocket game server (path /ws) to an existing Node HTTP server.
 import { WebSocketServer, WebSocket } from 'ws';
 import { createLobby } from './rooms.js';
-import { parseClientMessage, MAX_RAW_BYTES, MSG } from '../shared/protocol.js';
+import { parseClientMessage, MAX_RAW_BYTES, MSG, WS_PATH } from '../shared/protocol.js';
 
 export const HEARTBEAT_MS = 20000;
+
+// Exact path match on /ws; a query string is allowed (e.g. /ws?v=1), anything else is not ours.
+export function isGamePath(url) {
+  if (typeof url !== 'string') return false;
+  const q = url.indexOf('?');
+  return (q === -1 ? url : url.slice(0, q)) === WS_PATH;
+}
 
 export function attachGameServer(httpServer, { lobby = createLobby(), heartbeatMs = HEARTBEAT_MS } = {}) {
   // maxPayload leaves headroom for multi-byte characters; the protocol enforces 64 KB of text.
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_RAW_BYTES * 4 });
   httpServer.on('upgrade', (req, socket, head) => {
-    if (!req.url || !req.url.startsWith('/ws')) return; // leave Vite HMR sockets alone
+    if (!isGamePath(req.url)) return; // leave Vite HMR (and any other) sockets alone
     wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
   });
 

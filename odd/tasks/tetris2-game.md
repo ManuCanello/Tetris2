@@ -48,7 +48,7 @@ Out of v1 scope (not requested for the first delivery): Puzzle, Wizard Trials (5
 - [x] T9b (S5.7) Online client: ws client, lobby UI wiring, online match session, protocol hardening (L7) — worker — surfaces: client/src/net.js, client/src/online.js, client/src/main.js, client/index.html, shared/protocol.js, server/**, test/online.test.js, test/server.test.js
 - [x] T10 (S7, L5) NES-style visual redesign — inline — commit 299c8c1
 - [x] T13 (S16-S18) Remove Auto Build; race: no spawns while above the goal; fix overlapping pieces — inline
-- [ ] T14 (S19) Push to GitHub ManuCanello/Tetris2 — parent
+- [x] T14 (S19) Push to GitHub ManuCanello/Tetris2 — parent
 - [x] T12 (S11-S15) Softer hitboxes/landing, no lost-block toast, smooth high-res rendering, race 3 s countdown, gesture-only mobile controls — inline
 - [x] T11 (S9, S10, S5.4) Camera follows tower zoomed out; survival without limit line; mobile tiny translucent rivals top-right — inline
 
@@ -86,3 +86,4 @@ Delivery strategy: ask-on-risk. Forecast > 400 authored lines; slice boundaries 
 - L16 (user, verbatim): "quita el autobuild, cuando se supera el limiete en el modo de juego carrera, se deberan dejar de aparecer las piezas. Algunas piezas se superponen. voy a crear un repo de github. sube los cambios ahi https://github.com/ManuCanello/Tetris2.git"
 
 - L17 evidence T13: Auto Build removed from spells, protocol allowlist (now rejected), board, match driver, i18n; its tests removed, allowlist tests updated (RED->GREEN). S17 race freezes spawns while height >= goal and resumes below (RED->GREEN). S18 physics penetration test (60 s random play, 3 seeds, margin 0.04) green before and after: overlap was visual (blocks drawn 1.00 vs 0.94 physical); now drawn at physical size. Magic cards now labelled by spell type (solo offers two light spells). 120 tests.
+- L18 evidence T14: remote origin https://github.com/ManuCanello/Tetris2.git; pushed feat/tetris2-game as main (ec15414), git ls-remote confirms refs/heads/main = local HEAD.

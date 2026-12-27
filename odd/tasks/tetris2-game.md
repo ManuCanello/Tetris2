@@ -33,7 +33,9 @@ Out of v1 scope (not requested for the first delivery): Puzzle, Wizard Trials (5
 - [x] T6 (S5.6) Bot AI module — worker — surfaces: client/src/game/bot.js, test/bot.test.js
 - [x] T7 (S5.7, S6) Online server: rooms + protocol over ws — worker — surfaces: server/**, shared/protocol.js, test/server.test.js
 - [x] T8 (S3) PWA: manifest, generated pixel icons, service worker, registration module — worker — surfaces: client/public/**, client/src/pwa.js, scripts/**, test/pwa.test.js
-- [ ] T9 (S5.5, S5.6, S5.7) Integration: magic offers + bots + online client in Match/UI (parent, after T4-T8)
+- [ ] T9a (S5.5, S5.6) Match integration: magic opportunities/offers/casting, bots driven by Bot, Auto Build driver, mist/grass overlays from snapshot.fx, remote-spell hooks — worker — surfaces: client/src/game/match.js, test/match.test.js
+- [ ] T9b (S5.7) Online client: ws client, lobby UI wiring, online match session, protocol hardening (L7) — worker — surfaces: client/src/net.js, client/src/online.js, client/src/main.js, client/index.html, shared/protocol.js, server/**, test/online.test.js, test/server.test.js
+- [x] T10 (S7, L5) NES-style visual redesign — inline — commit 299c8c1
 
 Delivery strategy: ask-on-risk. Forecast > 400 authored lines; slice boundaries are recorded per commit.
 
@@ -56,3 +58,5 @@ Delivery strategy: ask-on-risk. Forecast > 400 authored lines; slice boundaries 
 - L5 (user, verbatim): "Quita al mago, debe tener esta apariencia" + reference image (NES Tetris 2P: black wells, blue diagonal-stripe frames, pixel font, grey stat boxes, orange-red NEXT, falling piece in colour, landed pieces white/grey). Added T10 NES-style visual redesign; Press Start 2P bundled via @fontsource (offline-safe).
 - L6 evidence: T4 2cb36b5 (match 10 tests), T8 2dbae32 (pwa 9), T5 2c329c3 (spells 29), T7 0ce1eb4 (server 14; independent verifier PASS 20/20 abuse checks; native review blocked: no model configured for review-risk), T6 89e9068 (bot 8).
 - L7 T9 follow-ups from the T7 verifier: allowlist spell names in shared/protocol.js, rate-limit spells, range-check height/lives, reject array snapshots, exact /ws path match.
+- L8 (T9 contract between T9a and T9b): Match constructor accepts `online: true` and players of type 'remote' (board null). When the local player casts a dark spell whose target is a remote player, Match emits `castRemote(targetId, spell)` instead of applying it; `match.applyIncomingSpell(spell, fromName)` applies a dark spell received from the network to the local board (toast spellCastOnYou). `match.setRemoteState(id, {snap, status, height, lives})` (exists) updates remote players; Match emits `localState(state)` at most 10 times per second with `{snap: board.snapshot(), height, lives, status}` for the local player when online; Match emits `localResult({status:'finished'|'out', time})` once when the local player finishes (race) or goes out (survival). When online the end of the match is decided by the server: `match.finishOnline({winnerId, ranking:[ids]})` emits 'end' with names resolved; Match must not emit 'end' by itself when online. Dark target choice: highest-tower rival still playing (remote heights come from setRemoteState).
+

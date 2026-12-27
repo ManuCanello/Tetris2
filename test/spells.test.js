@@ -51,7 +51,8 @@ function overlapsAnything(board, extra) {
 
 describe('spell catalogue', () => {
   it('exposes the exact spell ids and classifies dark spells and combos', () => {
-    expect(LIGHT).toEqual(['petrify', 'ivy', 'towerPiece', 'autoBuild', 'extraLife', 'undo']);
+    expect(LIGHT).toEqual(['petrify', 'ivy', 'towerPiece', 'extraLife', 'undo']);
+    expect(castSpell(new Board({ seed: 1 }), 'autoBuild')).toBe(false); // removed (L16)
     expect(DARK).toEqual([
       'large', 'mystery', 'slowDown', 'fastBrick', 'iceBrick', 'autoRotate',
       'noRotate', 'bubble', 'ghosts', 'mist', 'grass',
@@ -111,12 +112,6 @@ describe('light spells', () => {
     expect(snap.extras).toEqual([
       expect.objectContaining({ kind: 'platform', w: 3, h: 1 }),
     ]);
-  });
-
-  it('autoBuild queues 5 auto stone pieces', () => {
-    const board = withActive();
-    expect(castSpell(board, 'autoBuild')).toBe(true);
-    expect(board.upcoming.auto).toBe(5);
   });
 
   it('extraLife adds a heart that calls onLife exactly once when a piece touches it, then disappears', () => {

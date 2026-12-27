@@ -4,7 +4,7 @@
 import { Vec2, AABB } from 'planck';
 import { MYSTERY_SHAPES } from './pieces.js';
 
-export const LIGHT = ['petrify', 'ivy', 'towerPiece', 'autoBuild', 'extraLife', 'undo'];
+export const LIGHT = ['petrify', 'ivy', 'towerPiece', 'extraLife', 'undo'];
 export const DARK = [
   'large', 'mystery', 'slowDown', 'fastBrick', 'iceBrick', 'autoRotate',
   'noRotate', 'bubble', 'ghosts', 'mist', 'grass',
@@ -51,7 +51,6 @@ const SPELLS = {
   },
   ivy: (b) => setMod(b, 'ivy'),
   towerPiece: (b) => towerPiece(b),
-  autoBuild: (b) => ((b.upcoming.auto = 5), true),
   extraLife: (b, c) => extraLife(b, c),
   undo: (b) => {
     if (!b.lastPlaced) return false;

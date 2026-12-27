@@ -2,6 +2,7 @@
 import { BoardView, drawPreview } from '../render/renderer.js';
 import { Input } from '../input.js';
 import { t } from '../i18n.js';
+import { isDark } from '../game/spells.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -140,8 +141,15 @@ export class GameScreen {
     box.dataset.key = key;
     box.classList.toggle('hidden', !offer);
     if (offer) {
-      $('spell-light').textContent = t(`spell_${offer[0]}`);
-      $('spell-dark').textContent = t(`spell_${offer[1]}`);
+      // Label and colour each card by its spell type (solo offers two light spells).
+      for (const [id, spell] of [['spell-light', offer[0]], ['spell-dark', offer[1]]]) {
+        const card = $(id).closest('.spell');
+        const dark = isDark(spell);
+        card.classList.toggle('dark', dark);
+        card.classList.toggle('light', !dark);
+        card.querySelector('small').textContent = t(dark ? 'dark' : 'light');
+        $(id).textContent = t(`spell_${spell}`);
+      }
     }
   }
 

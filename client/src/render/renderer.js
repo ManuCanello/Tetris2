@@ -2,6 +2,7 @@
 // at low resolution; CSS scales it up with `image-rendering: pixelated`.
 import { PPB, tile, frame, initSprites, SPRITES, drawText } from './pixel.js';
 import { SHAPES, centeredCells } from '../game/pieces.js';
+import { BLOCK_SKIN } from '../game/board.js';
 
 // Mirrors SPAWN_GAP in game/board.js (pieces spawn this far above the tower top).
 const SPAWN_ABOVE_TOWER = 9;
@@ -144,8 +145,11 @@ export class BoardView {
     // Sub-pixel position/rotation (no rounding): smooth motion at device resolution.
     g.translate(this.sx(p.x), this.sy(p.y));
     g.rotate(-p.a);
+    // Draw each block at its physical size (cell minus the collision skin) so
+    // pieces resting against each other never look overlapped.
+    const inner = PPB * (s - 2 * BLOCK_SKIN);
     for (const [cx, cy] of p.cells) {
-      g.drawImage(t, cx * size - size / 2, -cy * size - size / 2, size, size);
+      g.drawImage(t, cx * size - inner / 2, -cy * size - inner / 2, inner, inner);
     }
     g.restore();
   }

@@ -13,7 +13,7 @@ export const MAX_HEIGHT = 1000; // blocks; state.height must be within 0..MAX_HE
 export const MAX_LIVES = 3; // state.lives must be within 0..MAX_LIVES (or null when the mode has no lives)
 export const WS_PATH = '/ws';
 // Spell ids (duplicated from the client spell engine on purpose: no client imports here).
-export const LIGHT_SPELLS = ['petrify', 'ivy', 'towerPiece', 'autoBuild', 'extraLife', 'undo'];
+export const LIGHT_SPELLS = ['petrify', 'ivy', 'towerPiece', 'extraLife', 'undo'];
 export const DARK_SPELLS = ['large', 'mystery', 'slowDown', 'fastBrick', 'iceBrick', 'autoRotate', 'noRotate',
   'bubble', 'ghosts', 'mist', 'grass'];
 export const COMBO_SPELLS = ['super', 'superDuper'];

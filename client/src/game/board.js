@@ -52,7 +52,7 @@ export class Board {
     this.idSeq = 0;
     this.frozen = false; // no more spawns (game over / finished)
     // Counters for "next N pieces" modifiers set by spells.
-    this.upcoming = { fast: 0, ice: 0, auto: 0 };
+    this.upcoming = { fast: 0, ice: 0 };
     this.pendingMods = {}; // mods applied to the next spawned piece only
     this.effects = []; // { update(board, dt) -> boolean keep, render? }
     this.extras = []; // static platforms, hearts... { body, kind, w, h }
@@ -125,13 +125,12 @@ export class Board {
     this.nextKind = this.draw();
     const mods = { ...this.pendingMods };
     this.pendingMods = {};
-    for (const key of ['fast', 'ice', 'auto']) {
+    for (const key of ['fast', 'ice']) {
       if (this.upcoming[key] > 0) {
         this.upcoming[key]--;
         mods[key] = true;
       }
     }
-    if (mods.auto) mods.stone = true; // Auto Build pieces are stone
     const piece = {
       id: ++this.idSeq,
       kind,

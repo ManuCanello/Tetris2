@@ -93,6 +93,24 @@ describe('race mode (S5.3)', () => {
     expect([...seen].sort()).toEqual([1, 2, 3]);
   });
 
+  it('stops spawning pieces while the tower is above the goal and resumes below it (S17)', () => {
+    const m = new Match({ mode: 'race', seed: 3, goalHeight: 2 });
+    const me = m.local;
+    const b = me.board;
+    expect(runUntil(m, () => me.height >= 2 && !b.active, 60)).toBe(true);
+    let spawns = 0;
+    b.on('spawn', () => spawns++);
+    run(m, 1.5); // above the goal, counting down: no new piece may appear
+    expect(me.height).toBeGreaterThanOrEqual(2);
+    expect(spawns).toBe(0);
+    expect(b.active).toBeNull();
+    // The tower drops below the goal: pieces come again.
+    for (const p of b.placedOrder.slice()) b.removePiece(p, 'removed');
+    run(m, 1);
+    expect(spawns).toBeGreaterThan(0);
+    expect(me.status).toBe('playing');
+  });
+
   it('a lost block only costs height in race and shows no alert', () => {
     const m = new Match({ mode: 'race', seed: 9 });
     const { toasts } = record(m);
@@ -234,7 +252,7 @@ describe('survival mode (S5.4)', () => {
 
 // ---- T9a: magic, bots, Auto Build, online hooks (S5.5, S5.6) ---------------
 
-const LIGHT_IDS = ['petrify', 'ivy', 'towerPiece', 'autoBuild', 'extraLife', 'undo'];
+const LIGHT_IDS = ['petrify', 'ivy', 'towerPiece', 'extraLife', 'undo'];
 const DARK_IDS = [
   'large', 'mystery', 'slowDown', 'fastBrick', 'iceBrick', 'autoRotate',
   'noRotate', 'bubble', 'ghosts', 'mist', 'grass', 'super', 'superDuper',
@@ -424,39 +442,6 @@ describe('bots (S5.6)', () => {
     expect(runUntil(m, () => toasts.some((x) => x[2] === 'b1' && x[0].startsWith(t('youCast', { spell: '' }).trim())), 4)).toBe(true);
     expect(m.offerFor(bot)).toBeNull();
   }, 60000);
-});
-
-describe('auto build (S5.5)', () => {
-  for (const who of ['local', 'bot']) {
-    it(`auto build pieces are placed without input and become static (${who})`, () => {
-      const m = new Match({
-        mode: 'race',
-        seed: 7,
-        players: [
-          { id: 'me', name: 'You', type: 'local' },
-          { id: 'b1', name: 'Robo', type: 'bot' },
-          { id: 'r1', name: 'Ana', type: 'remote' },
-        ],
-      });
-      const p = who === 'local' ? m.local : m.players[1];
-      runUntil(m, () => p.board.active, 5);
-      m.setRemoteState('r1', { height: 100 }); // the bot is behind: it builds
-      m.grantOffer(p, ['autoBuild', 'mist']);
-      if (who === 'local') m.castMagic(0);
-      else expect(runUntil(m, () => !m.offerFor(p), 4)).toBe(true);
-      if (who === 'bot') expect(p.board.upcoming.auto + (p.board.active?.mods.auto ? 1 : 0)).toBeGreaterThan(0);
-      const landed = landings(p.board);
-      const start = m.elapsed;
-      expect(runUntil(m, () => landed.filter((x) => x.mods.auto).length >= 2, 30)).toBe(true);
-      const autos = landed.filter((x) => x.mods.auto);
-      for (const a of autos.slice(0, 2)) {
-        expect(a.state).toBe('placed');
-        expect(a.body.getType()).toBe('static');
-      }
-      // Soft-dropped: two auto pieces need far less than 2 normal falls (~6 s).
-      expect(m.elapsed - start).toBeLessThan(who === 'local' ? 5 : 8);
-    }, 30000);
-  }
 });
 
 describe('online hooks (L8)', () => {

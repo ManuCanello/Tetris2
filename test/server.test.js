@@ -80,14 +80,14 @@ describe('protocol hardening (L7)', () => {
 
   it('allowlists the exact spell ids from L4', () => {
     expect(SPELL_IDS).toEqual([
-      'petrify', 'ivy', 'towerPiece', 'autoBuild', 'extraLife', 'undo',
+      'petrify', 'ivy', 'towerPiece', 'extraLife', 'undo',
       'large', 'mystery', 'slowDown', 'fastBrick', 'iceBrick', 'autoRotate', 'noRotate', 'bubble', 'ghosts', 'mist', 'grass',
       'super', 'superDuper',
     ]);
     for (const spell of SPELL_IDS) {
       expect(validateClientMessage({ t: 'spell', target: 'p1', spell })).toEqual({ ok: true, msg: { t: 'spell', target: 'p1', spell } });
     }
-    for (const spell of ['nuke', 'MIST', '__proto__', 'constructor', '', 'mist ']) {
+    for (const spell of ['nuke', 'MIST', '__proto__', 'constructor', '', 'mist ', 'autoBuild']) {
       expect(validateClientMessage({ t: 'spell', target: 'p1', spell })).toEqual(BAD);
     }
   });

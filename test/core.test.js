@@ -169,3 +169,51 @@ describe('hitboxes (S11)', () => {
     expect(board.move(-1)).toBe(true); // to x = 0: overlaps the neighbour by 0.06 only
   });
 });
+
+describe('no overlapping pieces (S18)', () => {
+  // Deepest penetration test: shrink every cell by `margin` and check it against
+  // the real fixtures of every other piece.
+  async function overlaps(board, margin) {
+    const { Box, Vec2, testOverlap } = await import('planck');
+    const { BLOCK_SKIN } = await import('../client/src/game/board.js');
+    const hits = [];
+    const live = board.pieces.filter((p) => p.state === 'placed' || p.state === 'active');
+    for (const a of live) {
+      const xa = a.body.getTransform();
+      const half = 0.5 * a.scale - BLOCK_SKIN - margin;
+      for (const [cx, cy] of a.cells) {
+        const shape = Box(half, half, Vec2(cx * a.scale, cy * a.scale), 0);
+        for (const b of live) {
+          if (b === a) continue;
+          for (let f = b.body.getFixtureList(); f; f = f.getNext()) {
+            if (testOverlap(shape, 0, f.getShape(), 0, xa, b.body.getTransform())) hits.push([a.id, b.id]);
+          }
+        }
+      }
+    }
+    return hits;
+  }
+
+  it('random moves and rotations never leave pieces visibly overlapping', async () => {
+    for (const seed of [1, 2, 3]) {
+      const board = new Board({ seed, platformWidth: 8 });
+      let r = seed * 9301;
+      const rnd = () => ((r = (r * 16807) % 2147483647) / 2147483647);
+      let worst = [];
+      for (let t = 0, i = 0; t < 60; t += DT, i++) {
+        if (i % 12 === 0 && board.active) {
+          const k = rnd();
+          if (k < 0.35) board.move(-1);
+          else if (k < 0.7) board.move(1);
+          else board.rotate(k < 0.85 ? 1 : -1);
+        }
+        board.step(DT);
+        if (i % 30 === 0) {
+          const hits = await overlaps(board, 0.04);
+          if (hits.length > worst.length) worst = hits;
+        }
+      }
+      expect({ seed, worst }).toEqual({ seed, worst: [] });
+    }
+  }, 60000);
+});

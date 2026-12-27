@@ -4,7 +4,7 @@
 // online hooks (castRemote, localState, localResult, finishOnline).
 import { AABB, Vec2 } from 'planck';
 import { Board, BASE_FALL_SPEED } from './board.js';
-import { Bot, planPlacement } from './bot.js';
+import { Bot } from './bot.js';
 import { castSpell, LIGHT, DARK, isDark } from './spells.js';
 import { mulberry32 } from '../../../shared/rng.js';
 import { t } from '../i18n.js';
@@ -58,7 +58,6 @@ export class Match {
         landedCount: 0,
         offer: null,
         magicDelay: null,
-        autoPiece: null,
         resultSent: false,
         bot: null,
       };
@@ -105,8 +104,7 @@ export class Match {
         p.board.fallSpeed = (p.baseFallSpeed ?? BASE_FALL_SPEED) * speedMult;
       }
       if (p.status === 'playing') {
-        this._autoBuild(p);
-        if (p.bot && !p.autoPiece) p.bot.update(dt);
+        if (p.bot) p.bot.update(dt);
         if (p.bot && p.offer) this._botMagic(p, dt);
       }
       p.board.step(dt);
@@ -230,35 +228,6 @@ export class Match {
     return true;
   }
 
-  // ---- Auto Build -----------------------------------------------------------
-
-  // Auto Build pieces are planned, aligned at once and soft-dropped.
-  _autoBuild(p) {
-    const b = p.board;
-    const a = b.active;
-    if (p.autoPiece && p.autoPiece !== a) {
-      p.autoPiece = null;
-      b.setSoftDrop(false);
-    }
-    if (!a || !a.mods.auto || p.autoPiece === a) return;
-    p.autoPiece = a;
-    const plan = planPlacement(b);
-    if (plan) {
-      for (let r = 0; r < plan.rotations; r++) if (!b.rotate(1)) break;
-      const y = a.body.getPosition().y;
-      const angle = a.body.getAngle();
-      if (b.canPlace(a, Vec2(plan.x, y), angle)) {
-        a.body.setTransform(Vec2(plan.x, y), angle);
-      } else {
-        for (let i = 0; i < 40; i++) {
-          const dx = plan.x - a.body.getPosition().x;
-          if (Math.abs(dx) < 0.25 || !b.move(Math.sign(dx))) break;
-        }
-      }
-    }
-    b.setSoftDrop(true);
-  }
-
   // ---- online -------------------------------------------------------------
 
   _onlineSync() {
@@ -295,6 +264,9 @@ export class Match {
   }
 
   _raceRules(p, dt) {
+    // Above the goal no new pieces appear (L16): the tower must hold on its own
+    // during the countdown; if it drops below the goal, pieces come again.
+    p.board.frozen = p.height >= this.goalHeight;
     if (p.height < this.goalHeight) {
       p.goalTimer = 0;
       return;
@@ -415,7 +387,6 @@ export class Match {
   control(action, arg) {
     const b = this.local?.board;
     if (!b || this.over || this.local.status !== 'playing') return;
-    if (b.active?.mods.auto) return; // Auto Build pieces place themselves
     if (action === 'left') b.move(-1);
     else if (action === 'right') b.move(1);
     else if (action === 'rotate') b.rotate(1);

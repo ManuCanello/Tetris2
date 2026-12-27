@@ -71,8 +71,10 @@ export class BoardView {
     if (overlay.countdown != null && overlay.goalY != null) this._countdown(overlay.countdown, overlay.goalY);
     if (overlay.limitY != null) this._line(overlay.limitY, '#d82800', overlay.limitLabel);
 
-    // Puzzle raises the terrain: draw the pillar from its current top (0 otherwise).
-    this._platform(snap.platformWidth, snap.platformTop ?? 0);
+    // Base scenario polygons (S32, world coordinates, follow the terrain raise);
+    // older snapshots without them fall back to the flat pillar.
+    if (Array.isArray(snap.base) && snap.base.length) this._base(snap.base);
+    else this._platform(snap.platformWidth, snap.platformTop ?? 0);
     for (const e of snap.extras || []) this._extra(e);
     for (const p of snap.pieces) this._piece(p);
     for (const p of snap.pieces) this._pieceFx(p);
@@ -119,6 +121,78 @@ export class BoardView {
     g.fillStyle = '#0000bc';
     g.fillRect(left - 1, top, 1, this.H - top);
     g.fillRect(left + width * PPB, top, 1, this.H - top);
+  }
+
+  // Each base part filled with the blue frame pattern and extended down to the
+  // bottom edge (its flat bottom vertices are pushed below the screen).
+  _base(polys) {
+    const g = this.ctx;
+    const ft = frame();
+    const parts = polys.filter((p) => Array.isArray(p) && p.length >= 3);
+    const ox = ((Math.round(this.sx(0)) % PPB) + PPB) % PPB;
+    const oy = ((Math.round(this.sy(0)) % PPB) + PPB) % PPB;
+    const align = (v, o) => v - ((((v - o) % PPB) + PPB) % PPB);
+    for (const poly of parts) {
+      const bottomY = Math.min(...poly.map(([, y]) => y));
+      const pts = poly.map(([x, y]) => [Math.round(this.sx(x)), y <= bottomY + 1e-6 ? this.H + PPB : Math.round(this.sy(y))]);
+      const left = Math.min(...pts.map(([x]) => x));
+      const right = Math.max(...pts.map(([x]) => x));
+      const top = Math.min(...pts.map(([, y]) => y));
+      if (top > this.H) continue;
+      g.save();
+      g.beginPath();
+      pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+      g.closePath();
+      g.clip();
+      // Tiles aligned to the world grid so neighbouring parts line up.
+      for (let y = align(top, oy); y < this.H; y += PPB) {
+        for (let x = align(left, ox); x < right; x += PPB) g.drawImage(ft, x, y);
+      }
+      g.restore();
+    }
+    // Outline: white top surfaces (and step risers), dark blue outer sides.
+    for (const poly of parts) {
+      const bottomY = Math.min(...poly.map(([, y]) => y));
+      const minX = Math.min(...poly.map(([x]) => x));
+      for (let i = 0; i < poly.length; i++) {
+        const [x0, y0] = poly[i];
+        const [x1, y1] = poly[(i + 1) % poly.length];
+        if (y0 <= bottomY + 1e-6 && y1 <= bottomY + 1e-6) continue; // flat bottom
+        if (Math.abs(x0 - x1) > 1e-6) {
+          this._seg(x0, y0, x1, y1, '#fcfcfc');
+          continue;
+        }
+        // Vertical side: the part below a neighbour's top at this x is hidden.
+        const hi = Math.max(y0, y1);
+        let cover = -Infinity;
+        for (const other of parts) {
+          if (other === poly) continue;
+          for (const [vx, vy] of other) if (Math.abs(vx - x0) < 1e-6) cover = Math.max(cover, vy);
+        }
+        if (cover === -Infinity) this._side(x0, hi, x0 <= minX + 1e-6 ? -1 : 1);
+        else if (hi > cover + 1e-6) this._seg(x0, hi, x0, cover, '#fcfcfc');
+      }
+    }
+  }
+
+  // 1-px line between two world points (low-res pixels).
+  _seg(x0, y0, x1, y1, color) {
+    const g = this.ctx;
+    g.strokeStyle = color;
+    g.lineWidth = 1;
+    g.beginPath();
+    g.moveTo(Math.round(this.sx(x0)) + 0.5, Math.round(this.sy(y0)) + 0.5);
+    g.lineTo(Math.round(this.sx(x1)) + 0.5, Math.round(this.sy(y1)) + 0.5);
+    g.stroke();
+  }
+
+  // Dark blue outer side from world y down to the bottom edge, outside the part.
+  _side(x, y, dir) {
+    const g = this.ctx;
+    const px = Math.round(this.sx(x)) + (dir < 0 ? -1 : 0);
+    const top = Math.round(this.sy(y));
+    g.fillStyle = '#0000bc';
+    g.fillRect(px, top, 1, Math.max(0, this.H - top));
   }
 
   _extra(e) {

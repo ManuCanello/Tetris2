@@ -74,7 +74,7 @@ Out of v1 scope (not requested for the first delivery): Puzzle, Wizard Trials (5
 - [ ] T16 (S5.6, L11, L19) Bot stability: fewer collapses in long games (planner stability heuristic) — worker — surfaces: client/src/game/bot.js, test/bot.test.js
 - [x] T17 (S20) Docker image + compose (port 8081, isolated) + GitHub Actions auto-deploy to the VPS via the existing deploy user — parent — surfaces: Dockerfile, .dockerignore, compose.prod.yaml, .github/workflows/**, README.md
 - [x] T18 (S23, S24, S25) Puzzle mode: limit line, score = landed - lost, lost piece raises the terrain 1 block, turn ends when the tower touches the limit, match ends when everyone did, magic = Ivy only, solo/bots/online — worker
-- [ ] T19 (S32) Puzzle base scenarios (5 shapes, random per match, same online) — worker — surfaces: client/src/game/board.js, client/src/game/match.js, client/src/render/renderer.js, client/src/i18n.js, client/src/ui/gameScreen.js, test/core.test.js, test/match.test.js
+- [x] T19 (S32) Puzzle base scenarios (5 shapes, random per match, same online) — worker — surfaces: client/src/game/board.js, client/src/game/match.js, client/src/render/renderer.js, client/src/i18n.js, client/src/ui/gameScreen.js, test/core.test.js, test/match.test.js
 - [ ] T21 (S34) Grace window: simultaneous losses cost one life / one raise — inline after T19 (match.js)
 - [ ] T20 (S33) Side contact releases the active piece — inline after T19 (same file board.js)
 - [x] T14 (S19) Push to GitHub ManuCanello/Tetris2 — parent
@@ -151,3 +151,4 @@ Delivery strategy: ask-on-risk. Forecast > 400 authored lines; slice boundaries 
   - Spawn x stays 0; on 'pillars' the player must steer pieces onto a pillar.
 - L46 (user, verbatim): "las piezas deben tener colisiones laterales" + choice "Que la choque y la suelte" (supersedes the S11 rule that side contacts never release).
 - L47 (user, verbatim): "cuando se caen varias piezas a la vez, solo debe contar como una vida, o como una subida. debe tener un pequeño time-out"
+- L48 evidence T19: worker, 15 RED -> GREEN; 5 bases as convex parts of one platform body; baseTop floors tower height; snapshot carries base polygons; renderer draws them (fallback for old snapshots); pickScenario(seed) puzzle only; race/survival stay classic (pinned for seeds 1-20). Follow-up: bot loses more pieces on valley/pillars (planner unaware of slopes/gap).

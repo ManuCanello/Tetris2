@@ -3,7 +3,7 @@
 // hands out magic offers, drives bots and Auto Build pieces, and exposes the
 // online hooks (castRemote, localState, localResult, finishOnline).
 import { AABB, Vec2 } from 'planck';
-import { Board, BASE_FALL_SPEED } from './board.js';
+import { Board, BASE_FALL_SPEED, SCENARIOS } from './board.js';
 import { Bot } from './bot.js';
 import { castSpell, LIGHT, DARK, isDark } from './spells.js';
 import { mulberry32 } from '../../../shared/rng.js';
@@ -18,6 +18,13 @@ export const SUPER_DUPER_CHANCE = 0.04;
 export const SUPER_CHANCE = 0.1;
 export const STATE_INTERVAL = 0.1; // online: localState at most 10/s
 const BOT_MAGIC_DELAY = [1, 3]; // seconds before a bot takes its offer
+
+// Puzzle base scenario for a match seed (S32): deterministic, so every client
+// of an online room (same seed) plays on the same base.
+export function pickScenario(seed) {
+  const r = mulberry32((seed ^ 0x2545f491) >>> 0)();
+  return SCENARIOS[Math.min(SCENARIOS.length - 1, Math.floor(r * SCENARIOS.length))];
+}
 
 export function fmtTime(s) {
   const m = Math.floor(s / 60);
@@ -45,11 +52,14 @@ export class Match {
     this.elapsed = 0;
     this.over = false;
     this.listeners = {};
+    // Race and Survival always play on the classic base (L45).
+    this.scenario = mode === 'puzzle' ? pickScenario(seed) : 'classic';
+    this.scenarioAnnounced = mode !== 'puzzle';
     const survival = mode === 'survival';
     this.players = players.map((p, i) => {
       const player = {
         ...p,
-        board: p.type === 'remote' ? null : new Board({ seed }),
+        board: p.type === 'remote' ? null : new Board({ seed, scenario: this.scenario }),
         snapshot: null,
         height: 0,
         status: 'playing',
@@ -105,6 +115,11 @@ export class Match {
 
   update(dt) {
     if (this.over) return;
+    if (!this.scenarioAnnounced) {
+      // Listeners attach after construction, so announce on the first update.
+      this.scenarioAnnounced = true;
+      this.toast(t(`scenario_${this.scenario}`), 'good', this.local?.id);
+    }
     this.elapsed += dt;
     const speedMult = 1 + SPEEDUP_STEP * Math.floor(this.elapsed / SPEEDUP_PERIOD);
     for (const p of this.players) {

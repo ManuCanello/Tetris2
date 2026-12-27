@@ -746,3 +746,67 @@ describe('race offers never include Extra Life (S25)', () => {
     expect(seen).toBe(true);
   });
 });
+
+describe('Puzzle base scenarios (S32)', () => {
+  const IDS = ['classic', 'narrow', 'step', 'valley', 'pillars'];
+
+  it('the same seed gives the same scenario to every player and every client', () => {
+    for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
+      const m = new Match({
+        mode: 'puzzle',
+        seed,
+        players: [
+          { id: 'me', name: 'You', type: 'local' },
+          { id: 'b1', name: 'B1', type: 'bot' },
+          { id: 'b2', name: 'B2', type: 'bot' },
+        ],
+      });
+      expect(IDS).toContain(m.scenario);
+      for (const p of m.players) {
+        expect(p.board.scenario).toBe(m.scenario);
+        expect(p.board.snapshot().scenario).toBe(m.scenario);
+      }
+      const other = new Match({
+        mode: 'puzzle',
+        seed,
+        online: true,
+        players: [
+          { id: 'r0', name: 'Ana', type: 'remote' },
+          { id: 'me', name: 'You', type: 'local' },
+        ],
+      });
+      expect(other.scenario).toBe(m.scenario);
+      expect(other.local.board.scenario).toBe(m.scenario);
+    }
+  });
+
+  it('different seeds cover all 5 scenarios', () => {
+    const seen = new Set();
+    for (let seed = 1; seed <= 60; seed++) seen.add(new Match({ mode: 'puzzle', seed }).scenario);
+    expect([...seen].sort()).toEqual([...IDS].sort());
+  });
+
+  it('race and survival always play on the classic base (PRESERVE)', () => {
+    for (const mode of ['race', 'survival']) {
+      for (let seed = 1; seed <= 20; seed++) {
+        const m = new Match({ mode, seed });
+        expect(m.scenario).toBe('classic');
+        expect(m.local.board.scenario).toBe('classic');
+        expect(m.local.board.platformWidth).toBe(6);
+      }
+    }
+  });
+
+  it('puzzle toasts the scenario name once at the start; race does not', () => {
+    const m = new Match({ mode: 'puzzle', seed: 5 });
+    const { toasts } = record(m);
+    run(m, 0.5);
+    const name = t(`scenario_${m.scenario}`);
+    expect(name).not.toBe(`scenario_${m.scenario}`);
+    expect(toasts.filter((x) => x[0] === name)).toEqual([[name, 'good', 'me']]);
+    const r = new Match({ mode: 'race', seed: 5 });
+    const rec = record(r);
+    run(r, 0.5);
+    expect(rec.toasts.some((x) => IDS.some((id) => x[0] === t(`scenario_${id}`)))).toBe(false);
+  });
+});

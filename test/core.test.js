@@ -301,3 +301,133 @@ describe('Ivy glue (S27)', () => {
     expect(weldedTo(ivy, late)).toBe(false);
   });
 });
+
+describe('Puzzle base scenarios (S32)', () => {
+  const COL = [[0, 0], [0, 1]];
+  // Drop a 1x2 column at x and wait until it lands or is lost.
+  function dropColumn(board, x) {
+    for (let i = 0; i < 200 && !board.active; i++) board.step(DT);
+    const p = board.active;
+    board.reshapeActive({ cells: COL, color: 'I' });
+    p.body.setPosition({ x, y: p.body.getPosition().y });
+    for (let i = 0; i < 60 * 15 && p.state === 'active'; i++) board.step(DT);
+    return p;
+  }
+  const bottomOf = (p) => p.body.getPosition().y - 1; // centred 1x2 column
+  const polyTop = (poly) => Math.max(...poly.map(([, y]) => y));
+  const baseTop = (snap) => Math.max(...snap.base.map(polyTop));
+
+  it('the default board keeps the classic flat 6-wide base, exposed as polygons in the snapshot', () => {
+    const snap = new Board({ seed: 1 }).snapshot();
+    expect(snap.scenario).toBe('classic');
+    expect(snap.base).toHaveLength(1);
+    const xs = snap.base[0].map(([x]) => x);
+    expect(Math.min(...xs)).toBeCloseTo(-3, 5);
+    expect(Math.max(...xs)).toBeCloseTo(3, 5);
+    expect(baseTop(snap)).toBeCloseTo(0, 5);
+    expect(snap.height).toBe(0);
+  });
+
+  // [scenario, x of a solid landing spot, base top there, start height, width]
+  const CASES = [
+    ['classic', 0, 0, 0, 6],
+    ['narrow', 0, 0, 0, 4],
+    ['step', 1.5, 1, 1, 6],
+    ['valley', 0, 0, 1, 7],
+    ['pillars', -1.75, 0, 0, 5.5],
+  ];
+  for (const [scenario, x, top, startHeight, width] of CASES) {
+    it(`'${scenario}': base in the snapshot, start height ${startHeight}, a piece lands on it`, () => {
+      const board = new Board({ seed: 3, scenario });
+      expect(board.scenario).toBe(scenario);
+      const snap = board.snapshot();
+      expect(snap.scenario).toBe(scenario);
+      expect(snap.base.length).toBeGreaterThanOrEqual(1);
+      for (const poly of snap.base) expect(poly.length).toBeGreaterThanOrEqual(3);
+      const xs = snap.base.flat().map(([px]) => px);
+      expect(Math.max(...xs) - Math.min(...xs)).toBeCloseTo(width, 5);
+      expect(baseTop(snap)).toBeCloseTo(startHeight, 5);
+      expect(board.getTowerHeight()).toBeCloseTo(startHeight, 5);
+      expect(snap.height).toBeCloseTo(startHeight, 5);
+      const lost = [];
+      board.on('lost', (p) => lost.push(p));
+      const p = dropColumn(board, x);
+      expect(p.state).toBe('placed');
+      settle(board, 1);
+      expect(lost).toHaveLength(0);
+      expect(board.pieces).toContain(p);
+      expect(bottomOf(p)).toBeGreaterThan(top - 0.15);
+      expect(bottomOf(p)).toBeLessThan(top + 0.3);
+    });
+  }
+
+  it("'narrow' is 4 wide: a piece dropped at x = 2.6 misses it (lands on classic)", () => {
+    const narrow = new Board({ seed: 3, scenario: 'narrow' });
+    const lost = [];
+    narrow.on('lost', (p) => lost.push(p));
+    const p = dropColumn(narrow, 2.6);
+    for (let i = 0; i < 60 * 3 && p.state !== 'lost'; i++) narrow.step(DT);
+    expect(p.state).toBe('lost');
+    const classic = new Board({ seed: 3 });
+    expect(dropColumn(classic, 2.6).state).toBe('placed');
+  });
+
+  it("'step': the left half stays at y = 0", () => {
+    const board = new Board({ seed: 3, scenario: 'step' });
+    const p = dropColumn(board, -1.5);
+    settle(board, 1);
+    expect(bottomOf(p)).toBeCloseTo(0, 1);
+  });
+
+  it("'valley': a piece dropped off-centre ends nearer the centre", () => {
+    const board = new Board({ seed: 3, scenario: 'valley' });
+    const p = dropColumn(board, 2.5);
+    expect(p.state).toBe('placed');
+    settle(board, 3);
+    expect(p.state).toBe('placed');
+    expect(Math.abs(p.body.getPosition().x)).toBeLessThan(2);
+  });
+
+  it("'pillars': a piece dropped in the gap is lost, one on a pillar lands", () => {
+    const board = new Board({ seed: 3, scenario: 'pillars' });
+    const lost = [];
+    board.on('lost', (p) => lost.push(p));
+    const inGap = dropColumn(board, 0);
+    for (let i = 0; i < 60 * 3 && inGap.state !== 'lost'; i++) board.step(DT);
+    expect(inGap.state).toBe('lost');
+    expect(lost).toEqual([inGap]);
+    const right = dropColumn(board, 1.75);
+    settle(board, 1);
+    expect(right.state).toBe('placed');
+    expect(bottomOf(right)).toBeCloseTo(0, 1);
+  });
+
+  it('raising the terrain moves a non-classic base whole and keeps pieces on top', () => {
+    const board = new Board({ seed: 3, scenario: 'step' });
+    const p = dropColumn(board, 1.5);
+    board.frozen = true;
+    if (board.active) board.removePiece(board.active, 'removed');
+    settle(board, 1);
+    const y0 = p.body.getPosition().y;
+    const before = board.snapshot().base;
+    const lost = [];
+    board.on('lost', (q) => lost.push(q));
+    board.raisePlatform(1);
+    settle(board, 2);
+    expect(board.platformTop).toBeCloseTo(1, 3);
+    expect(lost).toHaveLength(0);
+    expect(p.state).toBe('placed');
+    expect(p.body.getPosition().y).toBeCloseTo(y0 + 1, 1);
+    expect(bottomOf(p)).toBeGreaterThan(2 - 0.15);
+    const after = board.snapshot().base;
+    after.forEach((poly, i) => poly.forEach(([x, y], j) => {
+      expect(x).toBeCloseTo(before[i][j][0], 3);
+      expect(y).toBeCloseTo(before[i][j][1] + 1, 3);
+    }));
+    // The empty-board height follows the raised base top (2 on 'step').
+    const empty = new Board({ seed: 1, scenario: 'step' });
+    empty.raisePlatform(1);
+    settle(empty, 1);
+    expect(empty.getTowerHeight()).toBeCloseTo(2, 3);
+  });
+});

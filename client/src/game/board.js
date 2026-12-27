@@ -1,7 +1,7 @@
 // One player's tower: a planck world with a platform, the controlled active
 // piece and every placed piece. Renderer-agnostic so it runs in Node tests,
 // for bots and for the local player alike.
-import { World, Vec2, Box, Transform, AABB, testOverlap, WeldJoint } from 'planck';
+import { World, Vec2, Box, Polygon, Transform, AABB, testOverlap, WeldJoint } from 'planck';
 import { KINDS, cellsOf, centeredCells } from './pieces.js';
 import { mulberry32, createBag } from '../../../shared/rng.js';
 
@@ -33,16 +33,50 @@ const AUTO_ROTATE_PERIOD = 0.7;
 export const PLATFORM_RAISE_SPEED = 2;
 const MAX_TICKS_PER_STEP = 5;
 
+// Puzzle base scenarios (S32, L45). Each is a list of convex parts in base
+// coordinates: x centred on 0, y = 0 is the platform top reference (the raised
+// terrain adds platformTop), every part has a flat bottom 1 block below y = 0.
+// `top` is the base's highest point; `width` its total span (bot planner/renderer).
+const BASE_FRICTION = 0.9;
+// Valley slopes are slippery so pieces slide inward along the 1:3.5 incline.
+const VALLEY_FRICTION = 0.1; // mixed with pieces ~0.26 < tan(slope) ~0.29
+const rect = (x0, x1, top) => [[x0, -1], [x1, -1], [x1, top], [x0, top]];
+export const SCENARIOS = ['classic', 'narrow', 'step', 'valley', 'pillars'];
+const SCENARIO_DEFS = {
+  classic: (w) => ({ width: w, top: 0, parts: [rect(-w / 2, w / 2, 0)] }),
+  narrow: () => ({ width: 4, top: 0, parts: [rect(-2, 2, 0)] }),
+  step: () => ({ width: 6, top: 1, parts: [rect(-3, 0, 0), rect(0, 3, 1)] }),
+  valley: () => ({
+    width: 7,
+    top: 1,
+    friction: VALLEY_FRICTION,
+    parts: [
+      [[-3.5, -1], [0, -1], [0, 0], [-3.5, 1]],
+      [[0, -1], [3.5, -1], [3.5, 1], [0, 0]],
+    ],
+  }),
+  pillars: () => ({ width: 5.5, top: 0, parts: [rect(-2.75, -0.75, 0), rect(0.75, 2.75, 0)] }),
+};
+
 export class Board {
-  constructor({ seed = 1, platformWidth = 6, fallSpeed = BASE_FALL_SPEED } = {}) {
+  constructor({ seed = 1, platformWidth = 6, fallSpeed = BASE_FALL_SPEED, scenario = 'classic' } = {}) {
     this.seed = seed;
     this.rand = mulberry32(seed ^ 0x51ed270b);
     this.draw = createBag(KINDS, mulberry32(seed));
-    this.platformWidth = platformWidth;
+    this.scenario = SCENARIO_DEFS[scenario] ? scenario : 'classic';
+    const base = SCENARIO_DEFS[this.scenario](platformWidth);
+    this.platformWidth = base.width;
+    this.baseHeight = base.top; // base top above the platform top reference
     this.fallSpeed = fallSpeed;
     this.world = new World({ gravity: Vec2(0, GRAVITY) });
+    // The whole base is one body (the terrain raise moves it as a unit). Its
+    // origin sits 0.5 below the top reference, as the classic box always did.
     this.platform = this.world.createBody({ type: 'static', position: Vec2(0, -0.5) });
-    this.platform.createFixture(Box(platformWidth / 2, 0.5), { friction: 0.9 });
+    for (const part of base.parts) {
+      this.platform.createFixture(Polygon(part.map(([x, y]) => Vec2(x, y + 0.5))), {
+        friction: base.friction ?? BASE_FRICTION,
+      });
+    }
     this.platform.setUserData({ platform: true });
 
     this.pieces = []; // every piece still in the world, active one included
@@ -264,9 +298,30 @@ export class Board {
 
   // ---- terrain (Puzzle) -------------------------------------------------------
 
-  // World y of the platform's top surface (0 until the terrain is raised).
+  // World y of the platform's top reference (0 until the terrain is raised).
   get platformTop() {
     return +(this.platform.getPosition().y + 0.5).toFixed(6);
+  }
+
+  // World y of the base's highest point (platformTop + 1 on 'step'/'valley').
+  get baseTop() {
+    return +(this.platformTop + this.baseHeight).toFixed(6);
+  }
+
+  // Base parts as world-coordinate polygons [[x, y], ...] (renderer, network).
+  basePolygons() {
+    const xf = this.platform.getTransform();
+    const out = [];
+    for (let f = this.platform.getFixtureList(); f; f = f.getNext()) {
+      const verts = f.getShape().m_vertices;
+      out.unshift(
+        verts.map((v) => {
+          const w = Transform.mulVec2(xf, v);
+          return [+w.x.toFixed(3), +w.y.toFixed(3)];
+        }),
+      );
+    }
+    return out;
   }
 
   // Raise the terrain by `blocks`, smoothly: the platform becomes kinematic and
@@ -419,10 +474,10 @@ export class Board {
 
   // ---- measurements ----------------------------------------------------------
 
-  // Highest point of any placed piece in world y; never below the platform top
-  // (0, or higher once the Puzzle terrain was raised).
+  // Highest point of any placed piece in world y; never below the base top
+  // (0 on a flat base, 1 on 'step'/'valley', higher once the terrain was raised).
   getTowerHeight() {
-    let top = Math.max(0, this.platformTop);
+    let top = Math.max(0, this.baseTop);
     const aabb = new AABB();
     for (const p of this.pieces) {
       if (p.state !== 'placed') continue;
@@ -473,6 +528,8 @@ export class Board {
       },
       platformWidth: this.platformWidth,
       platformTop: this.platformTop,
+      scenario: this.scenario,
+      base: this.basePolygons(),
       height: this.getTowerHeight(),
       nextKind: this.nextKind,
     };

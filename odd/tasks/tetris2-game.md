@@ -50,6 +50,7 @@ Stack decided with the user: vanilla JS front built by Vite, Node + `ws` server,
 - S30 (L40): "en el modo puzzle la enredadera debe estar siempre prendida, y solo se usa una vez." — Puzzle: every player has the Ivy card available from the start (no waiting for 7 pieces); it can be cast once per match; after that no more offers. Supersedes the every-7-pieces Ivy offer of S23.6.
 - S31 (L41): "ver pesos de la fichas. Una l por ejemplo, no puede quedar parada sola dada vuelta." — review piece mass/balance: a piece whose centre of mass is not over its support (e.g. an upside-down L standing alone) must tip over.
 - S32 (L44): "agregar distinos escenarios principales en el modo puzzle" — user answers: varies "Forma de la base"; "5" scenarios; chosen "Al azar" (online: everyone plays the same one).
+- S33 (L46): "las piezas deben tener colisiones laterales" — user choice "Que la choque y la suelte": a side contact with a block releases the active piece (normal physics), as before S11's landing rule. S11's smaller physical blocks and tolerant move check stay.
 - S8: UI language — user answer "Ambos (i18n)" (Spanish and English with selector).
 
 Out of v1 scope (not requested for the first delivery): Puzzle, Wizard Trials (50), tournaments, cosmetics/DLC, same-device local multiplayer.
@@ -73,6 +74,7 @@ Out of v1 scope (not requested for the first delivery): Puzzle, Wizard Trials (5
 - [x] T17 (S20) Docker image + compose (port 8081, isolated) + GitHub Actions auto-deploy to the VPS via the existing deploy user — parent — surfaces: Dockerfile, .dockerignore, compose.prod.yaml, .github/workflows/**, README.md
 - [x] T18 (S23, S24, S25) Puzzle mode: limit line, score = landed - lost, lost piece raises the terrain 1 block, turn ends when the tower touches the limit, match ends when everyone did, magic = Ivy only, solo/bots/online — worker
 - [ ] T19 (S32) Puzzle base scenarios (5 shapes, random per match, same online) — worker — surfaces: client/src/game/board.js, client/src/game/match.js, client/src/render/renderer.js, client/src/i18n.js, client/src/ui/gameScreen.js, test/core.test.js, test/match.test.js
+- [ ] T20 (S33) Side contact releases the active piece — inline after T19 (same file board.js)
 - [x] T14 (S19) Push to GitHub ManuCanello/Tetris2 — parent
 - [x] T12 (S11-S15) Softer hitboxes/landing, no lost-block toast, smooth high-res rendering, race 3 s countdown, gesture-only mobile controls — inline
 - [x] T11 (S9, S10, S5.4) Camera follows tower zoomed out; survival without limit line; mobile tiny translucent rivals top-right — inline
@@ -145,4 +147,4 @@ Delivery strategy: ask-on-risk. Forecast > 400 authored lines; slice boundaries 
   - snapshot() carries the base geometry in world coordinates (e.g. `base: [[x,y],...][]` polygons) so local, bot and remote boards render it; the renderer fills those polygons with the blue frame pattern and extends them down to the bottom edge (like today's pillar) instead of the fixed rectangle.
   - Match (puzzle only) picks the scenario from the match seed (deterministic: every client in an online room has the same seed, so the same scenario), passes it to every board, exposes `match.scenario`, and toasts its name at the start (i18n keys scenario_classic, scenario_narrow, scenario_step, scenario_valley, scenario_pillars in es and en).
   - Spawn x stays 0; on 'pillars' the player must steer pieces onto a pillar.
-
+- L46 (user, verbatim): "las piezas deben tener colisiones laterales" + choice "Que la choque y la suelte" (supersedes the S11 rule that side contacts never release).

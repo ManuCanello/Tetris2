@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { Match, fmtTime } from '../client/src/game/match.js';
+import { Match, fmtTime, BREAK_DURATION } from '../client/src/game/match.js';
 import { DT, BASE_FALL_SPEED } from '../client/src/game/board.js';
 import { t } from '../client/src/i18n.js';
 
@@ -858,4 +858,125 @@ describe('simultaneous losses and puzzle score (S34, S35)', () => {
     expect(me.score).toBe(placed(me.board).length);
     expect(me.score).toBe(before - 1);
   }, 30000);
+});
+
+// ---- T24: puzzle limit-break animation (S40) and rival score online (S43) ----
+
+describe('puzzle limit break animation (S40)', () => {
+  // World centres of a piece's cells (what the break must start from).
+  function worldCells(piece) {
+    const pos = piece.body.getPosition();
+    const a = piece.body.getAngle();
+    const c = Math.cos(a);
+    const s = Math.sin(a);
+    const k = piece.scale || 1;
+    return piece.cells.map(([cx, cy]) => [pos.x + (cx * k) * c - (cy * k) * s, pos.y + (cx * k) * s + (cy * k) * c]);
+  }
+
+  it('pieces removed at the limit break: overlay exposes their cells and colour, then the break expires', () => {
+    const m = new Match({ mode: 'puzzle', seed: 4, limitHeight: 2 });
+    const me = m.local;
+    expect(m.overlayFor(me).breaks).toEqual([]);
+    const removed = [];
+    const landedSet = new Set();
+    me.board.on('landed', (p) => landedSet.add(p));
+    const orig = me.board.removePiece.bind(me.board);
+    me.board.removePiece = (piece, reason) => {
+      if (landedSet.has(piece) && piece.state === 'placed') {
+        removed.push({ cells: worldCells(piece), color: piece.color, size: piece.scale || 1 });
+      }
+      return orig(piece, reason);
+    };
+    m.control('drop', true);
+    expect(runUntil(m, () => me.status === 'finished', 90)).toBe(true);
+    expect(removed.length).toBeGreaterThanOrEqual(1);
+    const breaks = m.overlayFor(me).breaks;
+    expect(breaks).toHaveLength(removed.length);
+    breaks.forEach((b, i) => {
+      expect(b.color).toBe(removed[i].color);
+      expect(b.size).toBeCloseTo(removed[i].size, 6);
+      expect(b.age).toBeGreaterThanOrEqual(0);
+      expect(b.age).toBeLessThan(0.05);
+      expect(b.duration).toBe(BREAK_DURATION);
+      expect(b.cells).toHaveLength(removed[i].cells.length);
+      b.cells.forEach(([x, y], j) => {
+        expect(x).toBeCloseTo(removed[i].cells[j][0], 5);
+        expect(y).toBeCloseTo(removed[i].cells[j][1], 5);
+      });
+    });
+    expect(BREAK_DURATION).toBeGreaterThanOrEqual(0.6);
+    expect(BREAK_DURATION).toBeLessThanOrEqual(1);
+    // Solo: the match is already over, yet the animation keeps ageing.
+    expect(m.over).toBe(true);
+    run(m, BREAK_DURATION / 2);
+    const mid = m.overlayFor(me).breaks;
+    expect(mid).toHaveLength(removed.length);
+    expect(mid[0].age).toBeGreaterThan(BREAK_DURATION / 2 - 0.05);
+    run(m, BREAK_DURATION / 2 + 0.1);
+    expect(m.overlayFor(me).breaks).toEqual([]);
+  }, 60000);
+
+  it('race and remote boards have no breaks', () => {
+    const m = new Match({ mode: 'race', seed: 5 });
+    run(m, 0.5);
+    expect(m.overlayFor(m.local).breaks).toEqual([]);
+    const o = new Match({
+      mode: 'puzzle', seed: 4, online: true,
+      players: [{ id: 'me', name: 'You', type: 'local' }, { id: 'r1', name: 'Ana', type: 'remote' }],
+    });
+    expect(o.overlayFor(o.players[1]).breaks).toEqual([]);
+  });
+});
+
+describe('online puzzle rival score (S43)', () => {
+  function duoOnline(mode = 'puzzle', extra = {}) {
+    return new Match({
+      mode, seed: 4, online: true,
+      players: [{ id: 'me', name: 'You', type: 'local' }, { id: 'r1', name: 'Ana', type: 'remote' }],
+      ...extra,
+    });
+  }
+
+  it('puzzle localState carries the live score; race localState has none (PRESERVE)', () => {
+    const m = duoOnline('puzzle', { limitHeight: 40 });
+    const states = [];
+    m.on('localState', (s) => states.push(s));
+    expect(landLocal(m, 2)).toBe(true);
+    run(m, 0.2);
+    expect(states[0].score).toBe(0);
+    expect(states.at(-1).score).toBe(m.local.score);
+    expect(m.local.score).toBe(2);
+    const r = duoOnline('race');
+    const rs = [];
+    r.on('localState', (s) => rs.push(s));
+    run(r, 0.3);
+    expect(rs.length).toBeGreaterThan(0);
+    for (const s of rs) expect(s).not.toHaveProperty('score');
+  }, 30000);
+
+  it('setRemoteState stores the rival live score and keeps finalScore once finished', () => {
+    const m = duoOnline();
+    const r1 = m.players[1];
+    expect(r1.score).toBe(0);
+    m.setRemoteState('r1', { snap: { pieces: [], height: 1 }, height: 1, status: 'playing', score: 3 });
+    expect(r1.score).toBe(3);
+    expect(r1.finalScore).toBeNull();
+    m.setRemoteState('r1', { height: 2, status: 'playing', score: 5 });
+    expect(r1.score).toBe(5);
+    m.setRemoteState('r1', { height: 2, status: 'finished', score: 4 });
+    expect(r1.status).toBe('finished');
+    expect(r1.score).toBe(4);
+    expect(r1.finalScore).toBe(4);
+    m.setRemoteState('r1', { height: 2 }); // a state without score keeps the last one
+    expect(r1.score).toBe(4);
+    expect(r1.finalScore).toBe(4);
+  });
+
+  it('the online end ranking shows the remote score', () => {
+    const m = duoOnline();
+    const { ends } = record(m);
+    m.setRemoteState('r1', { height: 2, status: 'finished', score: 6 });
+    m.finishOnline({ winnerId: 'r1', ranking: ['r1', 'me'] });
+    expect(ends[0].ranking).toEqual([`1. Ana — ${t('pieces')} 6`, `2. You — ${t('pieces')} 0`]);
+  });
 });

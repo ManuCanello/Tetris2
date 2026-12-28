@@ -38,13 +38,16 @@ export function matchPlayers(players, myId) {
 const clamp = (v, min, max) => (Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : min);
 
 // Match 'localState' payload -> protocol `state` payload (kept inside the server's ranges).
-export function toStateMsg({ snap, height, lives, status }) {
-  return {
+// Puzzle states also carry the live score (S43), as an integer in the protocol range.
+export function toStateMsg({ snap, height, lives, status, score }) {
+  const msg = {
     snap,
     height: clamp(height, 0, MAX_HEIGHT),
     lives: lives == null ? null : clamp(lives, 0, MAX_LIVES),
     status,
   };
+  if (score !== undefined) msg.score = Math.round(clamp(score, -MAX_SCORE, MAX_SCORE));
+  return msg;
 }
 
 // Builds the online Match for a `start` message and wires it to the connection both ways.
@@ -67,7 +70,11 @@ export function createSession({ start, myId, net, MatchClass = Match }) {
   });
   match.on('castRemote', (target, spell) => { if (active) net.send('spell', { target, spell }); });
   const offs = [
-    net.on('state', (m) => match.setRemoteState(m.from, { snap: m.snap, height: m.height, lives: m.lives, status: m.status })),
+    net.on('state', (m) => {
+      const state = { snap: m.snap, height: m.height, lives: m.lives, status: m.status };
+      if (m.score !== undefined) state.score = m.score; // Puzzle rival score (S43)
+      match.setRemoteState(m.from, state);
+    }),
     net.on('spell', (m) => match.applyIncomingSpell(m.spell, names.get(m.from) ?? '?')),
     net.on('ended', (m) => {
       if (ended) return;

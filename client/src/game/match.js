@@ -20,6 +20,8 @@ export const LOSS_GRACE = 1.5;
 export const SUPER_DUPER_CHANCE = 0.04;
 export const SUPER_CHANCE = 0.1;
 export const STATE_INTERVAL = 0.1; // online: localState at most 10/s
+// Puzzle: seconds the shatter animation of pieces removed at the limit lasts (S40).
+export const BREAK_DURATION = 0.8;
 const BOT_MAGIC_DELAY = [1, 3]; // seconds before a bot takes its offer
 
 // Puzzle base scenario for a match seed (S32): deterministic, so every client
@@ -74,6 +76,7 @@ export class Match {
         landedCount: 0,
         score: 0, // Puzzle: landed - lost pieces
         finalScore: null,
+        breaks: [], // Puzzle: pieces shattering at the limit (S40)
         offer: null,
         magicDelay: null,
         resultSent: false,
@@ -117,6 +120,8 @@ export class Match {
   }
 
   update(dt) {
+    // Break animations keep ageing after the end (a solo turn ends the match).
+    this._ageBreaks(dt);
     if (this.over) return;
     if (!this.scenarioAnnounced) {
       // Listeners attach after construction, so announce on the first update.
@@ -278,7 +283,10 @@ export class Match {
     }
     if (this.lastStateAt == null || this.elapsed - this.lastStateAt >= STATE_INTERVAL - 1e-9) {
       this.lastStateAt = this.elapsed;
-      this.emit('localState', { snap: me.snapshot, height: me.height, lives: me.lives, status: me.status });
+      const state = { snap: me.snapshot, height: me.height, lives: me.lives, status: me.status };
+      // Puzzle: the live score travels so rivals can show it (S43).
+      if (this.mode === 'puzzle') state.score = me.finalScore ?? me.score;
+      this.emit('localState', state);
     }
   }
 
@@ -323,8 +331,10 @@ export class Match {
     p.finishTime = this.elapsed;
     // The pieces that touched the limit vanish and do not count (S28). Removing
     // them is not a fall: no point lost twice and no terrain raise.
+    // They shatter on screen instead of just vanishing (S40).
     for (const piece of p.board.placedOrder.slice()) {
       if (piece.state === 'placed' && pieceTop(piece) >= this.limitY - 1e-9) {
+        p.breaks.push(breakOf(piece));
         p.board.removePiece(piece, 'removed');
       }
     }
@@ -434,19 +444,30 @@ export class Match {
     return p.status === 'out' ? `${t('eliminated')} ${fmtTime(p.outTime ?? 0)}` : fmtTime(this.elapsed);
   }
 
+  _ageBreaks(dt) {
+    for (const p of this.players) {
+      if (!p.breaks?.length) continue;
+      for (const b of p.breaks) b.age += dt;
+      p.breaks = p.breaks.filter((b) => b.age < b.duration - 1e-9);
+    }
+  }
+
   // Remote players (T9 online): state is pushed from the network, never simulated.
-  setRemoteState(playerId, { snap, status, height, lives } = {}) {
+  // Puzzle: `score` is the rival's live score; once finished it is also its finalScore (S43).
+  setRemoteState(playerId, { snap, status, height, lives, score } = {}) {
     const p = this.players.find((x) => x.id === playerId);
     if (!p || p.board) return;
     if (snap !== undefined) p.snapshot = snap;
     if (height != null) p.height = height;
     else if (snap?.height != null) p.height = snap.height;
     if (lives != null) p.lives = lives;
+    if (Number.isFinite(score)) p.score = score;
     if (status && status !== p.status && p.status === 'playing') {
       p.status = status;
       if (status === 'finished') p.finishTime = this.elapsed;
       if (status === 'out') p.outTime = this.elapsed;
     }
+    if (p.status === 'finished' && Number.isFinite(score)) p.finalScore = score;
   }
 
   overlayFor(player) {
@@ -466,6 +487,8 @@ export class Match {
     const fx = player?.snapshot?.fx;
     o.mist = !!fx?.mist;
     o.grass = Array.isArray(fx?.grass) ? fx.grass : [];
+    // Shattering pieces (S40): local and bot boards; remote boards have none.
+    o.breaks = (player?.breaks ?? []).map((b) => ({ ...b }));
     return o;
   }
 
@@ -490,6 +513,18 @@ function pieceTop(piece) {
     top = Math.max(top, aabb.upperBound.y);
   }
   return top;
+}
+
+// Snapshot of a piece about to shatter (S40): world centres of its cells, the
+// block size and angle, its colour, and the animation clock.
+function breakOf(piece) {
+  const pos = piece.body.getPosition();
+  const a = piece.body.getAngle();
+  const c = Math.cos(a);
+  const s = Math.sin(a);
+  const k = piece.scale || 1;
+  const cells = piece.cells.map(([cx, cy]) => [pos.x + cx * k * c - cy * k * s, pos.y + cx * k * s + cy * k * c]);
+  return { id: piece.id, cells, size: k, angle: a, color: piece.color, age: 0, duration: BREAK_DURATION };
 }
 
 // Landed pieces still on a player's tower: the Puzzle score (S35).

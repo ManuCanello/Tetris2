@@ -1,6 +1,6 @@
 // Draws a board snapshot (local board or a remote player's) into a canvas
 // at low resolution; CSS scales it up with `image-rendering: pixelated`.
-import { PPB, tile, frame, initSprites, SPRITES, drawText } from './pixel.js';
+import { PPB, NES, tile, frame, initSprites, SPRITES, drawText } from './pixel.js';
 import { SHAPES, centeredCells } from '../game/pieces.js';
 import { BLOCK_SKIN } from '../game/board.js';
 
@@ -78,6 +78,7 @@ export class BoardView {
     for (const e of snap.extras || []) this._extra(e);
     for (const p of snap.pieces) this._piece(p);
     for (const p of snap.pieces) this._pieceFx(p);
+    if (Array.isArray(overlay.breaks)) for (const b of overlay.breaks) this._break(b);
     if (overlay.grass && overlay.grass.length) this._grass(snap, overlay.grass);
     if (overlay.mist) this._mist(snap.height);
     if (overlay.dead) {
@@ -259,6 +260,51 @@ export class BoardView {
     }
   }
 
+  // Puzzle limit break (S40): each block of a removed piece bursts into 2x2-pixel
+  // fragments that fly out, fall under gravity and fade over the break duration.
+  // Fragment motion is derived from the piece id and indices, so it is stable
+  // across frames without any per-view state.
+  _break(b) {
+    if (!Array.isArray(b?.cells) || !b.duration) return;
+    const g = this.ctx;
+    const t = Math.max(0, b.age || 0);
+    const life = Math.min(1, t / b.duration);
+    const [base, light, dark] = NES[b.color] || NES.X;
+    const palette = [base, light, dark, base];
+    const size = PPB * (b.size || 1);
+    const n = 4; // fragments per side of a block
+    const frag = size / n;
+    const ang = b.angle || 0;
+    const ca = Math.cos(ang);
+    const sa = Math.sin(ang);
+    const id = Number(b.id) || 0;
+    const cx0 = b.cells.reduce((s, [x]) => s + x, 0) / b.cells.length;
+    g.save();
+    g.globalAlpha = Math.max(0, 1 - life * life);
+    b.cells.forEach(([wx, wy], ci) => {
+      for (let i = 0; i < n; i++) {
+        for (let j = 0; j < n; j++) {
+          const h = hash(id * 131 + ci * 17 + i * 5 + j);
+          // Fragment offset inside the block (world units), rotated with the piece.
+          const lx = ((i + 0.5) / n - 0.5) * (b.size || 1);
+          const ly = (0.5 - (j + 0.5) / n) * (b.size || 1);
+          const ox = wx + lx * ca - ly * sa;
+          const oy = wy + lx * sa + ly * ca;
+          // Burst outward from the piece centre, upward kick, gravity pulls down.
+          const vx = (ox - cx0) * 2.2 + (h - 0.5) * 5;
+          const vy = 3 + hash(h * 977) * 5;
+          const x = ox + vx * t;
+          const y = oy + vy * t - 14 * t * t;
+          const shrink = 1 - 0.5 * life;
+          const s = Math.max(1, frag * shrink);
+          g.fillStyle = palette[(i + j + ci) % palette.length];
+          g.fillRect(Math.round(this.sx(x) - s / 2), Math.round(this.sy(y) - s / 2), Math.round(s), Math.round(s));
+        }
+      }
+    });
+    g.restore();
+  }
+
   _mist(height) {
     const g = this.ctx;
     const bottom = Math.round(this.sy(height - 3));
@@ -293,6 +339,12 @@ export class BoardView {
       g.restore();
     }
   }
+}
+
+// Deterministic pseudo-random value in [0, 1) for an integer-ish seed.
+function hash(n) {
+  const x = Math.sin(n * 12.9898 + 78.233) * 43758.5453;
+  return x - Math.floor(x);
 }
 
 // Small preview of a tetromino kind (next piece box).

@@ -237,3 +237,39 @@ describe('online session', () => {
     expect(net.sent).toEqual([]);
   });
 });
+
+describe('online puzzle rival score (S43)', () => {
+  function fakeNet() {
+    const handlers = {};
+    return {
+      sent: [],
+      send(t, payload = {}) { this.sent.push({ t, ...payload }); return true; },
+      on(t, fn) { (handlers[t] ||= []).push(fn); return () => { handlers[t] = handlers[t].filter((f) => f !== fn); }; },
+      emit(t, m) { (handlers[t] || []).forEach((fn) => fn(m)); },
+    };
+  }
+  const start = { t: 'start', seed: 4, mode: 'puzzle', players: [{ id: 'p1', name: 'Ana' }, { id: 'p2', name: 'Bob' }] };
+
+  it('toStateMsg keeps the puzzle score (integer, protocol range) and adds none otherwise', () => {
+    const base = { snap: { pieces: [] }, height: 2, lives: null, status: 'playing' };
+    expect(toStateMsg({ ...base, score: 5 })).toEqual({ ...base, score: 5 });
+    expect(toStateMsg({ ...base, score: 1e9 })).toEqual({ ...base, score: 10000 });
+    expect(toStateMsg({ ...base, score: 2.7 })).toEqual({ ...base, score: 3 });
+    expect(toStateMsg(base)).toEqual(base);
+    expect(toStateMsg(base)).not.toHaveProperty('score');
+  });
+
+  it('a real online Match sends its score and shows the rival score from incoming state', () => {
+    const net = fakeNet();
+    const { match } = createSession({ start, myId: 'p1', net });
+    match.update(1 / 60);
+    const sent = net.sent.filter((m) => m.t === 'state');
+    expect(sent.length).toBeGreaterThan(0);
+    expect(sent[0].score).toBe(0);
+    net.emit('state', { t: 'state', from: 'p2', snap: { pieces: [], height: 1 }, height: 1, lives: null, status: 'playing', score: 4 });
+    const bob = match.players.find((p) => p.id === 'p2');
+    expect(bob.score).toBe(4);
+    net.emit('state', { t: 'state', from: 'p2', snap: { pieces: [], height: 1 }, height: 1, lives: null, status: 'finished', score: 6 });
+    expect(bob.finalScore).toBe(6);
+  });
+});

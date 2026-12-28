@@ -19,7 +19,8 @@ export const DARK_SPELLS = ['large', 'mystery', 'slowDown', 'fastBrick', 'iceBri
 export const COMBO_SPELLS = ['super', 'superDuper'];
 export const SPELL_IDS = [...LIGHT_SPELLS, ...DARK_SPELLS, ...COMBO_SPELLS];
 export const MODES = ['race', 'survival', 'puzzle'];
-export const MAX_SCORE = 10000; // result.score (Puzzle, placed - lost) must be within -MAX_SCORE..MAX_SCORE
+// result.score and state.score (Puzzle, optional integers) must be within -MAX_SCORE..MAX_SCORE
+export const MAX_SCORE = 10000;
 export const PLAYER_STATUSES = ['playing', 'finished', 'out'];
 export const RESULT_STATUSES = ['finished', 'out'];
 
@@ -40,6 +41,7 @@ const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 const isId = (v) => typeof v === 'string' && v.length > 0 && v.length <= MAX_ID;
 const inRange = (v, min, max) => isNum(v) && v >= min && v <= max;
+const isScore = (v) => Number.isInteger(v) && inRange(v, -MAX_SCORE, MAX_SCORE);
 
 // Validates and normalizes an already-decoded message. Returns {ok, msg} or {ok:false, code}.
 export function validateClientMessage(m) {
@@ -67,7 +69,11 @@ export function validateClientMessage(m) {
       let size;
       try { size = JSON.stringify(m.snap).length; } catch { return BAD; }
       if (size > MAX_RAW_BYTES) return BAD;
-      return { ok: true, msg: { t: m.t, snap: m.snap, height: m.height, lives: m.lives, status: m.status } };
+      // score is optional (Puzzle live score, S43); when present it must be an integer in range.
+      if (m.score !== undefined && !isScore(m.score)) return BAD;
+      const msg = { t: m.t, snap: m.snap, height: m.height, lives: m.lives, status: m.status };
+      if (m.score !== undefined) msg.score = m.score;
+      return { ok: true, msg };
     }
     case MSG.SPELL:
       if (!isId(m.target) || !SPELL_IDS.includes(m.spell)) return BAD;
@@ -75,7 +81,7 @@ export function validateClientMessage(m) {
     case MSG.RESULT:
       if (!RESULT_STATUSES.includes(m.status) || !inRange(m.time, 0, Number.MAX_VALUE)) return BAD;
       // score is optional (Puzzle only); when present it must be in range.
-      if (m.score !== undefined && (!Number.isInteger(m.score) || !inRange(m.score, -MAX_SCORE, MAX_SCORE))) return BAD;
+      if (m.score !== undefined && !isScore(m.score)) return BAD;
       return {
         ok: true,
         msg: m.score === undefined

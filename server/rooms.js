@@ -142,6 +142,7 @@ export function createLobby({ now = Date.now, random = Math.random } = {}) {
       if (!allow(c.stateTimes, STATE_RATE_PER_SEC)) return; // silently dropped
       room.match.heights.set(c.id, m.height);
       const out = { t: MSG.STATE, from: c.id, snap: m.snap, height: m.height, lives: m.lives, status: m.status };
+      if (m.score !== undefined) out.score = m.score; // Puzzle live score (S43)
       room.players.forEach((id) => { if (id !== c.id) send(clients.get(id), out); });
     },
     [MSG.SPELL](c, m) {

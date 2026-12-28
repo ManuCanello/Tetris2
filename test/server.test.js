@@ -455,3 +455,34 @@ describe('result hardening (verifier advisories, S23.5)', () => {
     expect(validateClientMessage({ t: 'result', status: 'out', time: 12.3 }).ok).toBe(true);
   });
 });
+
+describe('state score for puzzle rivals (S43)', () => {
+  const st = (o) => ({ t: 'state', snap: { pieces: [] }, height: 3, lives: null, status: 'playing', ...o });
+  const BAD = { ok: false, code: 'badRequest' };
+
+  it('state accepts an optional integer score in -10000..10000 and keeps it', () => {
+    expect(validateClientMessage(st())).toEqual({ ok: true, msg: st() });
+    for (const score of [-10000, -2, 0, 9, 10000]) {
+      expect(validateClientMessage(st({ score }))).toEqual({ ok: true, msg: st({ score }) });
+    }
+    for (const score of [-10001, 10001, 2.5, NaN, Infinity, '5', null]) {
+      expect(validateClientMessage(st({ score }))).toEqual(BAD);
+    }
+  });
+
+  it('the server relays the state score to the other players', () => {
+    const env = setup();
+    const { host, others } = roomOf(env, 2, 'puzzle');
+    host.send({ t: 'start' });
+    [host, ...others].forEach((c) => c.clear());
+    host.send(st({ score: 7 }));
+    expect(others[0].last('state')).toEqual({ ...st({ score: 7 }), from: host.id });
+    host.send(st({ score: 1.5 }));
+    expect(host.all('error')).toEqual([{ t: 'error', code: 'badRequest' }]);
+    expect(others[0].all('state')).toHaveLength(1);
+    env.clock.advance(1001);
+    host.send(st()); // no score: relayed without one (race/survival unchanged)
+    expect(others[0].last('state')).toEqual({ ...st(), from: host.id });
+    expect(others[0].last('state')).not.toHaveProperty('score');
+  });
+});

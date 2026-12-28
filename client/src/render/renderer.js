@@ -14,6 +14,10 @@ import { classicWellLayout } from './classicLayout.js';
 // Mirrors SPAWN_GAP in game/board.js (pieces spawn this far above the tower top).
 const SPAWN_ABOVE_TOWER = 9;
 
+// Classic ghost piece colour (S62): NES white, fill at a moderate alpha.
+const GHOST_WHITE = '#fcfcfc';
+const GHOST_FILL_ALPHA = 0.35;
+
 export class BoardView {
   // minWide/minTall: the view always shows at least this many blocks (zoomed
   // out), so the spawn point and a good part of the tower fit on any aspect ratio.
@@ -174,7 +178,7 @@ export class BoardView {
         }
       });
     }
-    // Ghost piece (S56): dim copy with an outline where a hard drop lands.
+    // Ghost piece (S56): white cells with a white outline where a hard drop lands (S62).
     const gh = snap.ghost;
     if (gh && Array.isArray(gh.cells)) this._ghost(gh, { x0, c, cols, rows, rowY });
     const a = snap.active;
@@ -186,21 +190,22 @@ export class BoardView {
     }
   }
 
-  // Ghost cells: the piece tile at low alpha plus a 1-device-pixel-ish outline
-  // in the piece's light colour (S56).
+  // Ghost cells, all white whatever the piece (S56, S62): a translucent white
+  // fill (landed pieces stay distinguishable through it) and a solid white
+  // outline. Same drawing on the main and the rival views.
   _ghost(gh, { x0, c, cols, rows, rowY }) {
     const g = this.ctx;
-    const kind = NES[gh.kind] ? gh.kind : 'X';
     const line = Math.max(1, Math.round(c / 12));
     g.save();
     for (const [col, row] of gh.cells) {
       if (col < 0 || col >= cols || row < 0 || row >= rows) continue;
       const x = x0 + col * c;
       const y = Math.round(rowY(row));
-      g.globalAlpha = 0.22;
-      g.drawImage(tile(kind), x, y, c, c);
-      g.globalAlpha = 0.85;
-      g.strokeStyle = NES[kind][1] || '#fcfcfc';
+      g.globalAlpha = GHOST_FILL_ALPHA;
+      g.fillStyle = GHOST_WHITE;
+      g.fillRect(x, y, c, c);
+      g.globalAlpha = 0.9;
+      g.strokeStyle = GHOST_WHITE;
       g.lineWidth = line;
       g.strokeRect(x + line / 2, y + line / 2, c - line, c - line);
     }

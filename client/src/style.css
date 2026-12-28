@@ -184,6 +184,11 @@ input:focus { border-color: var(--blue-light); }
 .hud-lives:empty { display: none; }
 .hud-lives .full { color: var(--red); }
 .hud-lives .empty { color: var(--grey-dark); }
+/* Classic stats (S61): small grey label above a large value, one box width
+   for all (the column stretches them), room for 6-digit points. */
+.game.classic .hud-item { flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 6px; padding: 6px 8px; line-height: 1.2; }
+.game.classic .hud-item span { font-size: 9px; color: var(--grey); white-space: nowrap; }
+.game.classic .hud-item b { font-size: 18px; min-width: 6ch; white-space: nowrap; }
 /* Next piece: just the piece, 112 px, in the top-right corner of the well (S22, S24). */
 #next-canvas { position: absolute; top: 8px; right: 8px; width: 112px; height: 112px; pointer-events: none; }
 .icon-btn { pointer-events: auto; width: 40px; height: 40px; padding: 0; flex: none; }
@@ -279,7 +284,8 @@ input:focus { border-color: var(--blue-light); }
   }
   .rival .tag > * { min-width: 0; max-width: 100%; }
   .rival .tag .name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  .rival .tag .h { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 3px; white-space: normal; }
+  /* Label above the value, never run together ("Puntos40", S61). */
+  .rival .tag .h { display: flex; flex-direction: column; align-items: flex-start; row-gap: 1px; white-space: normal; }
   .rival .tag .unit { font-size: 6px; white-space: nowrap; }
   .rival .tag .val { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
   .rival .tag .lives { gap: 1px; font-size: 8px; flex-wrap: wrap; }
@@ -308,15 +314,17 @@ input:focus { border-color: var(--blue-light); }
   .hud-item span { font-size: 8px; color: var(--grey); }
   .hud-item b { font-size: 14px; }
   .hud-lives { gap: 6px; padding: 5px 7px; font-size: 14px; line-height: 1; justify-content: flex-start; }
-  /* Classic (S49): compact HUD (stats in a wrapping row) and a smaller next
-     piece, so the 10x20 well can use almost the whole height. */
-  .game.classic .hud { right: 72px; flex-direction: row; flex-wrap: wrap; gap: 4px; padding: 6px; }
-  .game.classic .hud-left { flex-direction: row; flex-wrap: wrap; gap: 4px; }
-  .game.classic .hud-item { padding: 3px 5px; gap: 2px; border-width: 3px; }
-  .game.classic .hud-item span { font-size: 7px; }
-  .game.classic .hud-item b { font-size: 11px; }
+  /* Classic (S49, S61): pause beside a 2x2 grid of equal stat boxes (small
+     grey label above a 14 px value, room for 6 digits) and a 72 px next
+     piece, so the 10x20 well keeps almost the whole height below them. */
+  .game.classic .hud { flex-direction: row; align-items: flex-start; gap: 6px; padding: 6px; }
+  .game.classic .hud-left { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; }
+  .game.classic .hud-item { padding: 4px 6px; gap: 4px; border-width: 3px; line-height: 1.15; }
+  .game.classic .hud-item span { font-size: 8px; }
+  .game.classic .hud-item b { font-size: 14px; }
   .game.classic .icon-btn { width: 32px; height: 32px; font-size: 8px; }
-  .game.classic #next-canvas { top: 6px; right: 6px; width: 56px; height: 56px; }
+  .game.classic #next-canvas { top: 6px; right: 6px; width: 72px; height: 72px; }
+  .game.classic .rivals { top: calc(var(--frame) + 6px + 72px + 6px); }
   /* Mode picker: one card at a time, changed with the arrows (S29). */
   .choice-row:has(.mode-arrow) { flex-wrap: nowrap; align-items: stretch; width: 100%; }
   .choice-row:has(.mode-arrow) [data-mode]:not(.selected) { display: none; }
@@ -327,4 +335,12 @@ input:focus { border-color: var(--blue-light); }
   }
   /* Magic offer: top centre of the well, cards stacked on touch screens (S52);
      see the .touch .magic rules. */
+}
+/* Narrow landscape windows (e.g. 546x497): the classic stats go in one column
+   at the left so the well keeps the full height between them and the next
+   piece (S61); a row of boxes on top would shrink it. */
+@media (max-width: 760px) and (orientation: landscape) {
+  .game.classic .hud { flex-direction: column; }
+  .game.classic .hud-left { grid-template-columns: 1fr; }
+  .game.classic .hud-item b { font-size: 12px; }
 }

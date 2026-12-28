@@ -131,6 +131,49 @@ describe('game layout (S48, S49, S51)', () => {
   });
 });
 
+describe('classic ghost piece is all white (S62)', () => {
+  // Records what _ghost draws on a fake 2D context.
+  const fakeCtx = () => {
+    const ops = [];
+    const ctx = {
+      globalAlpha: 1, fillStyle: '#000', strokeStyle: '#000', lineWidth: 1,
+      save() {}, restore() {},
+      fillRect(x, y, w, h) { ops.push({ op: 'fill', style: ctx.fillStyle, alpha: ctx.globalAlpha, x, y, w, h }); },
+      strokeRect(x, y, w, h) { ops.push({ op: 'stroke', style: ctx.strokeStyle, alpha: ctx.globalAlpha, x, y, w, h }); },
+      drawImage() { ops.push({ op: 'image' }); },
+    };
+    return { ctx, ops };
+  };
+  const geom = { x0: 10, c: 30, cols: 10, rows: 20, rowY: (row) => (19 - row) * 30 };
+
+  it('fills every ghost cell with translucent white and outlines it in white, for any piece kind', async () => {
+    const { BoardView } = await import('../client/src/render/renderer.js');
+    for (const kind of ['I', 'O', 'T', 'S', 'Z', 'J', 'L']) {
+      const { ctx, ops } = fakeCtx();
+      const cells = [[3, 0], [4, 0], [5, 0], [6, 0]];
+      BoardView.prototype._ghost.call({ ctx }, { kind, cells }, geom);
+      expect(ops.some((o) => o.op === 'image')).toBe(false); // no coloured piece tile
+      const fills = ops.filter((o) => o.op === 'fill');
+      const strokes = ops.filter((o) => o.op === 'stroke');
+      expect(fills).toHaveLength(4);
+      expect(strokes).toHaveLength(4);
+      for (const o of [...fills, ...strokes]) expect(o.style.toLowerCase()).toBe('#fcfcfc');
+      // Moderate fill alpha: the ghost stays distinguishable from landed pieces.
+      for (const o of fills) { expect(o.alpha).toBeGreaterThanOrEqual(0.2); expect(o.alpha).toBeLessThanOrEqual(0.6); }
+      for (const o of strokes) expect(o.alpha).toBeGreaterThan(0.6);
+      // Cells land where the grid says (column 3, bottom row).
+      expect(fills[0]).toMatchObject({ x: 10 + 3 * 30, y: 19 * 30, w: 30, h: 30 });
+    }
+  });
+
+  it('skips cells outside the well', async () => {
+    const { BoardView } = await import('../client/src/render/renderer.js');
+    const { ctx, ops } = fakeCtx();
+    BoardView.prototype._ghost.call({ ctx }, { kind: 'T', cells: [[-1, 0], [10, 0], [2, 20], [2, 3]] }, geom);
+    expect(ops.filter((o) => o.op === 'fill')).toHaveLength(1);
+  });
+});
+
 describe('rivalTagInfo survival lives (S54)', () => {
   it('Survival: the tile carries the rival lives out of the max (hearts)', () => {
     setLang('en');

@@ -72,6 +72,11 @@ Stack decided with the user: vanilla JS front built by Vite, Node + `ws` server,
 - S49 (L64): "En el modo clasico que se va mas grande(mobile, desktop)" — the classic 10x20 well is drawn larger on mobile and desktop (fills the available height).
 - S50 (L64): "agrega animaciones cuando se rompe una linea." — classic: cleared lines play a break animation.
 - S51 (L64): "fijate que los poderes no tapen el juego" — the magic offer cards must not cover the playing area (desktop and mobile).
+- S52 (L67): "la magia en mobile tambien agregalas arriba, una debajo de la otra." — mobile magic offer back at the top of the well, cards stacked vertically (supersedes the S46/S51 bottom-right placement).
+- S53 (L67): "En mobile, la vista del rival debe ser un poco mas grande los datos." — mobile rival tiles: name/score/status text a bit larger.
+- S54 (L67): "en el survival debe mostrar las vidas." — parent interpretation: in Survival each rival tile shows that rival's lives (hearts), desktop and mobile.
+- S55 (L67): "en el modo clasico, debes hacer una animacion como en el tetris de nes, cuando se eliminan las lineas." — NES line clear: cleared rows erase from the centre outwards column pair by column pair, and a 4-line clear (Tetris) flashes the screen.
+- S56 (L67): "Agrega la vista fantasma en el modo clasico." — classic shows a ghost piece where the active piece would land.
 - S8: UI language — user answer "Ambos (i18n)" (Spanish and English with selector).
 
 Out of v1 scope (not requested for the first delivery): Puzzle, Wizard Trials (50), tournaments, cosmetics/DLC, same-device local multiplayer.
@@ -94,6 +99,7 @@ Out of v1 scope (not requested for the first delivery): Puzzle, Wizard Trials (5
 - [x] T26 (S31, L59) Narrow-support tipping: upside-down L/J and sideways T must not stay standing — inline after explore — surfaces: client/src/game/board.js, test/core.test.js — commit 28e8729
 - [x] T27 (S47) Classic mode (grid Tetris, NES scoring, optional time limit, solo/bots/online) — worker — commit 86c41b5
 - [x] T28 (S48-S51) Solo full-screen desktop, bigger classic well, line-clear animation, magic cards off the playfield — worker — commit 3eced4a
+- [ ] T29 (S52-S56) Mobile magic top stacked, bigger mobile rival data, survival rival lives, NES line clear, classic ghost piece — worker
 - [x] T16 (S5.6, L11, L19, S39) Bot stability: fewer collapses in long games (planner stability heuristic) — worker — surfaces: client/src/game/bot.js, test/bot.test.js — commit ec35407
 - [x] T17 (S20) Docker image + compose (port 8081, isolated) + GitHub Actions auto-deploy to the VPS via the existing deploy user — parent — surfaces: Dockerfile, .dockerignore, compose.prod.yaml, .github/workflows/**, README.md
 - [x] T18 (S23, S24, S25) Puzzle mode: limit line, score = landed - lost, lost piece raises the terrain 1 block, turn ends when the tower touches the limit, match ends when everyone did, magic = Ivy only, solo/bots/online — worker
@@ -197,3 +203,4 @@ Delivery strategy: ask-on-risk. Forecast > 400 authored lines; slice boundaries 
 - L64 (user, verbatim): "cuando se juega solo, debe estar pantalla completa en desktop.En el modo clasico que se va mas grande(mobile, desktop) y agrega animaciones cuando se rompe una linea.fijate que los poderes no tapen el juego"
 - L65 evidence T28: 10 new tests, suite 263/265 (2 deploy CRLF); headless rects at 1280x800 and 390x844 show no overlap of magic/HUD/next with the playfield; solo desktop well 1256x776; classic cell 36 px desktop, 30.7 px mobile. Known: race goal label can sit under the HUD column on desktop.
 - L66 (user, verbatim): "en desktop deja como estaban antes las magias." — desktop magic offer back at the top of the well (S26); touch screens keep the button-bar placement (S46/S51). Browser check: #magic in main-wrap at the top centre.
+- L67 (user, verbatim): "la magia en mobile tambien agregalas arriba, una debajo de la otra. En mobile, la vista del rival debe ser un poco mas grande los datos. en el survival debe mostrar las vidas. en el modo clasico, debes hacer una animacion como en el tetris de nes, cuando se eliminan las lineas. Agrega la vista fantasma en el modo clasico."

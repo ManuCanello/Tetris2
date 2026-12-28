@@ -113,8 +113,9 @@ export class GameScreen {
   // under the stats, S26). Moved after the constructor bound their buttons.
   placeMagic() {
     const slot = magicSlot({ touch: document.body.classList.contains('touch') });
-    const parent = slot === 'bar' ? $('touch-controls') : document.querySelector('#screen-game .hud');
     const box = $('magic');
+    this.magicHome ??= box.parentElement; // original spot at the top of the well (S26)
+    const parent = slot === 'bar' ? $('touch-controls') : this.magicHome;
     if (parent && box.parentElement !== parent) parent.appendChild(box);
   }
 

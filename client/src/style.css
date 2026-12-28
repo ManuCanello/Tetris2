@@ -184,7 +184,7 @@ input:focus { border-color: var(--blue-light); }
 .icon-btn { pointer-events: auto; width: 40px; height: 40px; padding: 0; flex: none; }
 
 .magic {
-  /* Fallback only: GameScreen moves the offer into the HUD column or the button bar (S51). */
+  /* Desktop: magic offer at the top of the well (S26, L66); touch screens move it to the button bar (S51). */
   position: absolute; left: 50%; top: 12px; transform: translateX(-50%);
   display: flex; flex-direction: column; align-items: center; gap: 8px;
   animation: pop 0.2s steps(3);

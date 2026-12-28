@@ -82,10 +82,10 @@ describe('game layout (S48, S49, S51)', () => {
     expect(isSoloLayout([], null)).toBe(true);
   });
 
-  it('magic cards go to the button bar on touch screens and to the HUD column otherwise (S51)', async () => {
+  it('magic cards go to the button bar on touch screens and stay at the top of the well on desktop (S51, L66)', async () => {
     const { magicSlot } = await import('../client/src/ui/layout.js');
     expect(magicSlot({ touch: true })).toBe('bar');
-    expect(magicSlot({ touch: false })).toBe('hud');
+    expect(magicSlot({ touch: false })).toBe('well');
   });
 
   it('classic well fills the height on mobile below a compact HUD, clear of HUD and next piece (S49)', async () => {

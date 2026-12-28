@@ -2,7 +2,7 @@
 // stepping physics, and a controller that drives a Board with human-like
 // reaction delays. Uses only the Board public API and read-only world queries.
 import { World, Vec2, Box, AABB, Transform, testOverlap, WeldJoint } from 'planck';
-import { DT, GRAVITY, BLOCK_SKIN, FRICTION, ICE_FRICTION, narrowTip, tipPending } from './board.js';
+import { DT, GRAVITY, BLOCK_SKIN, FRICTION, ICE_FRICTION } from './board.js';
 
 // Tuned so bots stay beatable: only hard bots soft-drop.
 export const REACTION = { easy: 0.4, normal: 0.25, hard: 0.08 };
@@ -245,11 +245,10 @@ export const SIM = {
 };
 
 // Copy of every solid body of the board (the active piece excluded), with the
-// Ivy welds between them. `tips` holds each dynamic copy's narrow-tip state.
+// Ivy welds between them.
 function cloneWorld(board, ignore) {
   const world = new World({ gravity: Vec2(0, GRAVITY) });
   const bodies = [];
-  const tips = [];
   const copies = new Map();
   for (let b = board.world.getBodyList(); b; b = b.getNext()) {
     if (b === ignore) continue;
@@ -275,24 +274,20 @@ function cloneWorld(board, ignore) {
     }
     if (!copy) continue;
     copies.set(b, copy);
-    if (copy.getType() === 'dynamic') {
-      bodies.push(copy);
-      const tip = b.getUserData()?.piece?.tip;
-      tips.push(tip ? { ...tip } : null);
-    }
+    if (copy.getType() === 'dynamic') bodies.push(copy);
   }
   for (let j = board.world.getJointList(); j; j = j.getNext()) {
     const a = copies.get(j.getBodyA());
     const b = copies.get(j.getBodyB());
     if (a && b) world.createJoint(WeldJoint({}, a, b, j.getAnchorA()));
   }
-  return { world, bodies, tips };
+  return { world, bodies };
 }
 
 // Penalty for dropping the piece at candidate c: blocks that fall off and how
 // much the piece and the tower move or tilt in the next SIM.time seconds.
 function simulatePenalty(board, piece, c, angle0) {
-  const { world, bodies, tips } = cloneWorld(board, piece.body);
+  const { world, bodies } = cloneWorld(board, piece.body);
   const k = piece.scale || 1;
   const body = world.createBody({
     type: 'dynamic',
@@ -306,16 +301,12 @@ function simulatePenalty(board, piece, c, angle0) {
     body.createFixture(Box(half, half, Vec2(cx * k, cy * k), 0), { density: 1, friction, restitution: 0 });
   }
   bodies.push(body);
-  tips.push(null);
   const start = bodies.map((b) => ({ p: b.getPosition().clone(), a: b.getAngle() }));
   // Stop early once everything is at rest: a still tower stays still.
   const steps = Math.round(SIM.time / DT);
   for (let i = 1; i <= steps; i++) {
-    // Same narrow-support tipping rule as the board (S31): a body on a
-    // single off-centre cell tips, and a pending tip is not "at rest".
-    for (let n = 0; n < bodies.length; n++) tips[n] = narrowTip(bodies[n], tips[n]);
     world.step(DT, 8, 3);
-    if (i % SIM.restCheck === 0 && bodies.every((b, n) => atRest(b) && !tipPending(tips[n]))) break;
+    if (i % SIM.restCheck === 0 && bodies.every(atRest)) break;
   }
   const floor = board.platformTop - SIM.lostDrop;
   let penalty = 0;

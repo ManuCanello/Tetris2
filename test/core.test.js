@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { mulberry32, createBag } from '../shared/rng.js';
 import { KINDS, SHAPES } from '../client/src/game/pieces.js';
 import { Board, DT } from '../client/src/game/board.js';
+import * as boardModule from '../client/src/game/board.js';
 
 function runUntil(board, cond, maxSeconds = 20) {
   for (let t = 0; t < maxSeconds; t += DT) {
@@ -493,7 +494,7 @@ describe('Puzzle base scenarios (S32)', () => {
   });
 });
 
-describe('narrow-support tipping (S31, L59)', () => {
+describe('real physics on narrow supports (L43, S60)', () => {
   // Drop a custom shape at x on the flat 8-wide base, then stop spawning so
   // nothing else lands on it, and let physics run for `seconds`.
   function standAlone(cells, x = 0, seconds = 4) {
@@ -510,20 +511,27 @@ describe('narrow-support tipping (S31, L59)', () => {
   }
   const tilt = (p) => Math.abs(p.body.getAngle());
 
+  it('the board no longer exports the T26 narrow-support tipping helpers', () => {
+    for (const name of ['narrowTip', 'tipPending', 'TIP_MAX_SPAN', 'TIP_MIN_OFFSET', 'TIP_MARGIN', 'TIP_STOP_ANGLE', 'TIP_CONFIRM_TICKS']) {
+      expect(boardModule[name]).toBeUndefined();
+    }
+  });
+
   // Upside-down L / J on the stem, T on its side: the centre of mass is 0.25
-  // off the single supporting cell (inside it), real physics would keep them up.
-  const TIPS = [
+  // off the single supporting cell but still over it, so real physics keeps
+  // them standing (S60 withdrew the forced tipping of S31/L59).
+  const STANDING = [
     ['upside-down L on its stem', [[1, 0], [1, 1], [1, 2], [0, 2]]],
     ['upside-down J on its stem', [[0, 0], [0, 1], [0, 2], [1, 2]]],
     ['T on its side (one cell down)', [[0, 0], [0, 1], [0, 2], [1, 1]]],
     ['T on its other side', [[1, 0], [1, 1], [1, 2], [0, 1]]],
   ];
-  for (const [name, cells] of TIPS) {
-    it(`${name} standing alone tips over`, () => {
+  for (const [name, cells] of STANDING) {
+    it(`${name} standing alone is not forced to tip over`, () => {
       const { board, p } = standAlone(cells);
       expect(p.state).toBe('placed');
       expect(board.pieces).toContain(p);
-      expect(tilt(p)).toBeGreaterThan(0.5);
+      expect(tilt(p)).toBeLessThan(0.05);
     });
   }
 

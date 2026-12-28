@@ -32,88 +32,6 @@ const AUTO_ROTATE_PERIOD = 0.7;
 export const PLATFORM_RAISE_SPEED = 2;
 const MAX_TICKS_PER_STEP = 5;
 
-// Narrow-support tipping (S31, L59). A resting piece balanced flat on one cell
-// (support span <= TIP_MAX_SPAN over TIP_CONFIRM_TICKS ticks) with its centre of
-// mass more than TIP_MIN_OFFSET off the support centre (upside-down L/J on the
-// stem, T on its side) gets a torque that just beats gravity's restoring moment
-// about the support edge (+TIP_MARGIN of lever), until the centre of mass passes
-// the edge or it tilted TIP_STOP_ANGLE. Real physics would keep it standing.
-export const TIP_MAX_SPAN = 1.0;
-export const TIP_MIN_OFFSET = 0.15;
-export const TIP_MARGIN = 0.1;
-export const TIP_STOP_ANGLE = 0.6;
-export const TIP_CONFIRM_TICKS = 12;
-const TIP_MIN_SPAN = 0.5;
-const TIP_REST_SPEED = 0.5; // linear (blocks/s) and angular (rad/s) rest limit
-const TIP_NORMAL_Y = 0.7; // contact normal y (support -> body) that counts as support
-
-// True while narrowTip is still watching or tipping the body (not settled):
-// a lookahead simulation should not stop early on "at rest" while it is.
-export const tipPending = (tip) => !!tip && !tip.hold;
-
-// One tick of narrow-support tipping for a dynamic body, before world.step.
-// `tip` is the state returned by the previous call (null at first); returns the
-// next one. Resting contact manifolds flicker (a wide support can show a single
-// cell for a tick), so the support is the union of the contact points seen while
-// the body rests; once that union was wide (or a neighbour holds the body on the
-// tip side) the body is left alone until it moves again. Skips non-dynamic
-// bodies, welded ones (Ivy groups) and loaded ones (something rests on them).
-// Exported so the bot's lookahead world can apply the same rule.
-export function narrowTip(body, tip = null) {
-  if (body.getType() !== 'dynamic' || body.getJointList()) return null;
-  const ups = [];
-  const sides = []; // horizontal normals (neighbour -> body) of side contacts
-  let loaded = false;
-  for (let ce = body.getContactList(); ce; ce = ce.next) {
-    const c = ce.contact;
-    if (!c.isTouching() || c.getFixtureA().isSensor() || c.getFixtureB().isSensor()) continue;
-    const wm = c.getWorldManifold(null);
-    if (!wm || !wm.pointCount) continue;
-    // World normal points from body A to body B: flip it to point at this body.
-    const s = c.getFixtureA().getBody() === body ? -1 : 1;
-    const nx = wm.normal.x * s;
-    const ny = wm.normal.y * s;
-    if (ny > TIP_NORMAL_Y) for (let i = 0; i < wm.pointCount; i++) ups.push(wm.points[i].x);
-    else if (ny < -TIP_NORMAL_Y) loaded = true;
-    else sides.push(nx);
-  }
-  if (loaded) return null;
-  const com = body.getWorldCenter().x;
-  if (!tip?.dir) {
-    const moving =
-      body.getLinearVelocity().length() > TIP_REST_SPEED ||
-      Math.abs(body.getAngularVelocity()) > TIP_REST_SPEED;
-    if (moving) return null;
-    if (tip?.hold) return tip;
-    const w = tip || { lo: Infinity, hi: -Infinity, n: 0 };
-    for (const x of ups) {
-      w.lo = Math.min(w.lo, x - com);
-      w.hi = Math.max(w.hi, x - com);
-    }
-    w.n++;
-    if (w.hi - w.lo > TIP_MAX_SPAN) return { hold: true }; // wide support
-    if (w.n < TIP_CONFIRM_TICKS) return w;
-    // Decided: tip, or hold until the body moves again. Holds when it is not flat
-    // on a face (corner/no support seen), centred (balanced), already outside
-    // its support (gravity tips it) or a neighbour on the tip side holds it.
-    if (w.hi - w.lo < TIP_MIN_SPAN) return { hold: true };
-    const d = -(w.lo + w.hi) / 2; // centre of mass minus support centre
-    if (Math.abs(d) <= TIP_MIN_OFFSET || (w.hi - w.lo) / 2 - Math.abs(d) <= 0) return { hold: true };
-    const dir = Math.sign(d);
-    // Side contact normals point away from the neighbour: one on the tip side.
-    if (sides.some((nx) => nx * dir < -TIP_NORMAL_Y)) return { hold: true };
-    tip = { dir, a0: body.getAngle() };
-  }
-  if (Math.abs(body.getAngle() - tip.a0) > TIP_STOP_ANGLE) return null;
-  if (!ups.length) return tip;
-  const edge = tip.dir > 0 ? Math.max(...ups) : Math.min(...ups);
-  const arm = tip.dir * (edge - com); // > 0 while the centre of mass is inside
-  if (arm < 0) return null; // past the edge: gravity does the rest
-  const g = Math.abs(body.getWorld().getGravity().y);
-  body.applyTorque(-tip.dir * body.getMass() * g * (arm + TIP_MARGIN), true);
-  return tip;
-}
-
 // Puzzle base scenarios (S32, L45). Each is a list of convex parts in base
 // coordinates: x centred on 0, y = 0 is the platform top reference (the raised
 // terrain adds platformTop), every part has a flat bottom 1 block below y = 0.
@@ -219,7 +137,6 @@ export class Board {
       a.body.setLinearVelocity(Vec2(0, -this.activeFallSpeed()));
       a.body.setAngularVelocity(0);
     }
-    this._tipNarrow();
     this.world.step(DT, 8, 3);
     if (this.active && this._isSupported(this.active)) this._release(this.active);
     this._ivyGlue();
@@ -228,14 +145,6 @@ export class Board {
       if (p.body.getPosition().y < LOST_Y) this.removePiece(p, 'lost');
     }
     this.emit('tick', DT);
-  }
-
-  // Narrow-support tipping for every placed piece (S31, L59); see narrowTip.
-  _tipNarrow() {
-    for (const p of this.pieces) {
-      if (p.state !== 'placed') continue;
-      p.tip = narrowTip(p.body, p.tip || null);
-    }
   }
 
   activeFallSpeed() {

@@ -191,11 +191,10 @@ export class BoardView {
   }
 
   // Ghost cells, all white whatever the piece (S56, S62): a translucent white
-  // fill (landed pieces stay distinguishable through it) and a solid white
-  // outline. Same drawing on the main and the rival views.
+  // fill (landed pieces stay distinguishable through it), no outline (L75).
+  // Same drawing on the main and the rival views.
   _ghost(gh, { x0, c, cols, rows, rowY }) {
     const g = this.ctx;
-    const line = Math.max(1, Math.round(c / 12));
     g.save();
     for (const [col, row] of gh.cells) {
       if (col < 0 || col >= cols || row < 0 || row >= rows) continue;
@@ -204,10 +203,6 @@ export class BoardView {
       g.globalAlpha = GHOST_FILL_ALPHA;
       g.fillStyle = GHOST_WHITE;
       g.fillRect(x, y, c, c);
-      g.globalAlpha = 0.9;
-      g.strokeStyle = GHOST_WHITE;
-      g.lineWidth = line;
-      g.strokeRect(x + line / 2, y + line / 2, c - line, c - line);
     }
     g.restore();
   }

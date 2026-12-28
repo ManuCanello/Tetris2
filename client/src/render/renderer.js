@@ -3,6 +3,16 @@
 import { PPB, NES, tile, frame, initSprites, SPRITES, drawText } from './pixel.js';
 import { SHAPES, centeredCells } from '../game/pieces.js';
 import { BLOCK_SKIN } from '../game/board.js';
+import { preClearRow, SPAWN_DELAY as CLASSIC_SPAWN_DELAY, CLEAR_DELAY } from '../game/classic.js';
+import { classicWellLayout } from './classicLayout.js';
+
+// Classic line-clear animation timeline (S50), seconds since the clear:
+// whole rows flash white, then cells burst into fragments from the centre out
+// (NES wipe), then the rows above fall into place before the next spawn.
+const CLEAR_FLASH = 0.05;
+const CLEAR_WIPE = 0.1;
+const COLLAPSE_START = 0.16;
+const COLLAPSE_END = CLASSIC_SPAWN_DELAY + CLEAR_DELAY;
 
 // Mirrors SPAWN_GAP in game/board.js (pieces spawn this far above the tower top).
 const SPAWN_ABOVE_TOWER = 9;
@@ -12,8 +22,11 @@ export class BoardView {
   // out), so the spawn point and a good part of the tower fit on any aspect ratio.
   // hudTop: CSS pixels the HUD covers at the top of a portrait (mobile) view;
   // the classic well starts below them so the HUD never hides its cells.
+  // obstacles: optional CSS-pixel rects (relative to the canvas) the classic
+  // well must stay clear of (HUD column, next piece); set by GameScreen (S49).
   constructor(canvas, { minWide = 20, minTall = 28, hudTop = 0 } = {}) {
     this.hudTop = hudTop;
+    this.obstacles = null;
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.minWide = minWide;
@@ -94,46 +107,144 @@ export class BoardView {
     }
   }
 
-  // Classic mode (S47): an NES-style 10x20 well, fixed (no camera follow),
-  // centred and as big as fits, framed by the blue stripe pattern.
+  // Classic mode (S47): an NES-style 10x20 well, fixed (no camera follow), as
+  // big as fits while clear of the HUD and next piece (S49), framed by the blue
+  // stripe pattern. Drawn in backing-store pixels so the cell size is not
+  // rounded to the coarse art grid.
   _classic(snap, overlay = {}) {
     const g = this.ctx;
     const cols = snap.cols || 10;
     const rows = snap.rows || 20;
+    const BW = this.canvas.width;
+    const BH = this.canvas.height;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.imageSmoothingEnabled = false;
     g.fillStyle = '#000';
-    g.fillRect(0, 0, this.W, this.H);
+    g.fillRect(0, 0, BW, BH);
     const cw = this.canvas.clientWidth || 320;
-    const ch = this.canvas.clientHeight || 480;
-    const portrait = this.hudTop > 0 && ch > cw * 1.3;
-    const top = portrait ? Math.round((this.hudTop * this.W) / cw) : 0;
-    const c = Math.max(1, Math.floor(Math.min((this.W - 4) / (cols + 1), (this.H - top - 4) / (rows + 1))));
-    const ww = cols * c;
-    const wh = rows * c;
-    const x0 = Math.round((this.W - ww) / 2);
-    const y0 = top + Math.round((this.H - top - wh) / 2);
-    const b = Math.max(2, Math.round(c / 2)); // frame thickness
+    const s = BW / cw; // backing pixels per CSS pixel
+    const L = classicWellLayout({
+      width: BW, height: BH, cols, rows, margin: Math.round(4 * s),
+      obstacles: this._classicObstacles().map((o) => ({ left: o.left * s, top: o.top * s, right: o.right * s, bottom: o.bottom * s })),
+    });
+    const c = L.cell;
+    const { x: x0, y: y0, w: ww, h: wh, frame: b } = L;
+    // Well rect with its frame in CSS px relative to the canvas (layout checks).
+    this.classicWell = { left: (x0 - b) / s, top: (y0 - b) / s, right: (x0 + ww + b) / s, bottom: (y0 + wh + b) / s, cell: c / s };
+    const k = this.k;
+    // Stripe frame in art pixels (pattern at the art scale), then the white line.
+    g.save();
+    g.scale(k, k);
     g.fillStyle = g.createPattern(frame(), 'repeat');
-    g.fillRect(x0 - b, y0 - b, ww + 2 * b, wh + 2 * b);
+    g.fillRect((x0 - b) / k, (y0 - b) / k, (ww + 2 * b) / k, (wh + 2 * b) / k);
+    g.restore();
     g.fillStyle = '#fcfcfc';
-    g.fillRect(x0 - 1, y0 - 1, ww + 2, wh + 2);
+    g.fillRect(x0 - k, y0 - k, ww + 2 * k, wh + 2 * k);
     g.fillStyle = '#000';
     g.fillRect(x0, y0, ww, wh);
-    // cell (col, row from the bottom) -> top-left pixel
+
+    const clears = (Array.isArray(snap.clears) ? snap.clears : []).filter((cl) => Array.isArray(cl?.rows) && Array.isArray(cl.cells));
+    // The newest clear still collapsing: stack rows are drawn at their pre-clear
+    // height and fall into place between COLLAPSE_START and COLLAPSE_END.
+    const cur = clears.filter((cl) => cl.age < COLLAPSE_END).pop();
+    const p = cur ? Math.min(1, Math.max(0, (cur.age - COLLAPSE_START) / (COLLAPSE_END - COLLAPSE_START))) : 1;
+    const fall = p * p; // accelerating, like gravity
+    const rowY = (row) => y0 + (rows - 1 - row) * c;
+    g.save();
+    g.beginPath();
+    g.rect(x0, y0, ww, wh);
+    g.clip();
     const cell = (kind, col, row) => {
       if (col < 0 || col >= cols || row < 0 || row >= rows) return;
-      g.drawImage(tile(NES[kind] ? kind : 'X'), x0 + col * c, y0 + (rows - 1 - row) * c, c, c);
+      g.drawImage(tile(NES[kind] ? kind : 'X'), x0 + col * c, Math.round(rowY(row)), c, c);
     };
     const grid = Array.isArray(snap.grid) ? snap.grid : [];
     grid.forEach((line, row) => {
       if (typeof line !== 'string') return;
-      for (let col = 0; col < cols && col < line.length; col++) if (line[col] !== '.') cell(line[col], col, row);
+      const pre = cur ? preClearRow(row, cur.rows) : row;
+      const shown = pre + (row - pre) * fall;
+      for (let col = 0; col < cols && col < line.length; col++) {
+        if (line[col] !== '.' && shown < rows) cell(line[col], col, shown);
+      }
     });
+    // Cleared rows: white flash, then a blinking wipe from the centre outwards.
+    for (const cl of clears) {
+      cl.rows.forEach((row, i) => {
+        const line = String(cl.cells[i] || '');
+        for (let col = 0; col < cols; col++) {
+          if (cl.age >= this._burstAt(col, cols)) continue;
+          const white = cl.age < CLEAR_FLASH || Math.floor(cl.age / 0.03) % 2 === 0;
+          if (white) {
+            g.fillStyle = '#fcfcfc';
+            g.fillRect(x0 + col * c, rowY(row), c, c);
+          } else if (line[col] && line[col] !== '.') cell(line[col], col, row);
+        }
+      });
+    }
     const a = snap.active;
     if (a && Array.isArray(a.cells)) for (const [col, row] of a.cells) cell(a.kind, col, row);
+    g.restore();
+    // Fragments fly out of the well (not clipped).
+    for (const cl of clears) this._clearBurst(cl, { x0, y0, c, cols, rows });
     if (overlay.dead) {
       g.fillStyle = 'rgba(0,0,0,0.65)';
       g.fillRect(x0, y0, ww, wh);
     }
+  }
+
+  // CSS-pixel rects the classic well avoids: the ones GameScreen measured, or
+  // the legacy hudTop band on portrait views.
+  _classicObstacles() {
+    if (Array.isArray(this.obstacles)) return this.obstacles;
+    const cw = this.canvas.clientWidth || 320;
+    const ch = this.canvas.clientHeight || 480;
+    if (this.hudTop > 0 && ch > cw * 1.3) return [{ left: 0, top: 0, right: cw, bottom: this.hudTop }];
+    return [];
+  }
+
+  // Seconds after a clear when the cell in `col` bursts (centre first, NES wipe).
+  _burstAt(col, cols) {
+    const half = (cols - 1) / 2;
+    return CLEAR_FLASH + (Math.abs(col - half) / half) * CLEAR_WIPE;
+  }
+
+  // Line-clear burst (S50): every cleared cell breaks into 3x3 pixel fragments
+  // that fly outwards and up, fall back under gravity, shrink and fade. Motion is
+  // derived from the clear id and indices, so it is stable across frames.
+  _clearBurst(cl, { x0, y0, c, cols, rows }) {
+    const g = this.ctx;
+    const n = 3;
+    const fs = c / n;
+    const id = Number(cl.id) || 0;
+    const duration = cl.duration || 0.5;
+    cl.rows.forEach((row, i) => {
+      const line = String(cl.cells[i] || '');
+      for (let col = 0; col < cols; col++) {
+        const tb = this._burstAt(col, cols);
+        const u = cl.age - tb;
+        if (u < 0) continue;
+        const life = Math.min(1, u / Math.max(0.05, duration - tb));
+        if (life >= 1) continue;
+        const kind = NES[line[col]] ? line[col] : 'X';
+        const pal = NES[kind];
+        g.globalAlpha = Math.max(0, 1 - life * life);
+        for (let fi = 0; fi < n; fi++) {
+          for (let fj = 0; fj < n; fj++) {
+            const h = hash(id * 977 + row * 131 + col * 17 + fi * 5 + fj);
+            const fx = col + (fi + 0.5) / n; // cells, from the well's left edge
+            const fy = rows - 1 - row + (fj + 0.5) / n; // cells, from its top
+            const vx = (fx - cols / 2) * 1.4 + (h - 0.5) * 8; // cells / s
+            const vy = -(4 + hash(h * 977) * 7);
+            const px = x0 + (fx + vx * u) * c;
+            const py = y0 + (fy + vy * u + 20 * u * u) * c;
+            const size = Math.max(1, Math.round(fs * (1 - 0.5 * life)));
+            g.fillStyle = life < 0.25 ? '#fcfcfc' : pal[(fi + fj) % 3];
+            g.fillRect(Math.round(px - size / 2), Math.round(py - size / 2), size, size);
+          }
+        }
+      }
+    });
+    g.globalAlpha = 1;
   }
 
   _line(y, color, label) {

@@ -69,3 +69,64 @@ describe('classic end condition text (S47.3)', () => {
     expect(endConditionText(120)).toBe('By time — 2 min');
   });
 });
+
+describe('game layout (S48, S49, S51)', () => {
+  const overlaps = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+  const outer = (L) => ({ left: L.x - L.frame, top: L.y - L.frame, right: L.x + L.w + L.frame, bottom: L.y + L.h + L.frame });
+
+  it('a match without rivals is a solo (full-width) layout; with rivals it is not (S48, S21)', async () => {
+    const { isSoloLayout } = await import('../client/src/ui/layout.js');
+    const me = { id: 'me' };
+    expect(isSoloLayout([me], me)).toBe(true);
+    expect(isSoloLayout([me, { id: 'bot1' }], me)).toBe(false);
+    expect(isSoloLayout([], null)).toBe(true);
+  });
+
+  it('magic cards go to the button bar on touch screens and to the HUD column otherwise (S51)', async () => {
+    const { magicSlot } = await import('../client/src/ui/layout.js');
+    expect(magicSlot({ touch: true })).toBe('bar');
+    expect(magicSlot({ touch: false })).toBe('hud');
+  });
+
+  it('classic well fills the height on mobile below a compact HUD, clear of HUD and next piece (S49)', async () => {
+    const { classicWellLayout } = await import('../client/src/render/classicLayout.js');
+    const hud = { left: 0, top: 0, right: 250, bottom: 70 };
+    const next = { left: 310, top: 8, right: 366, bottom: 64 };
+    const L = classicWellLayout({ width: 374, height: 740, obstacles: [hud, next] });
+    expect(L.w).toBe(10 * L.cell);
+    expect(L.h).toBe(20 * L.cell);
+    expect(L.cell).toBeGreaterThanOrEqual(30); // was 23 px with the 200 px HUD reserve
+    for (const o of [hud, next]) expect(overlaps(outer(L), o)).toBe(false);
+    expect(outer(L).left).toBeGreaterThanOrEqual(0);
+    expect(outer(L).right).toBeLessThanOrEqual(374);
+    expect(outer(L).bottom).toBeLessThanOrEqual(740);
+  });
+
+  it('classic well on desktop sits between the HUD column and the next piece at full height (S49)', async () => {
+    const { classicWellLayout } = await import('../client/src/render/classicLayout.js');
+    const hud = { left: 0, top: 0, right: 160, bottom: 230 };
+    const next = { left: 583, top: 8, right: 695, bottom: 120 };
+    const L = classicWellLayout({ width: 703, height: 776, obstacles: [hud, next] });
+    expect(L.cell).toBeGreaterThanOrEqual(35);
+    for (const o of [hud, next]) expect(overlaps(outer(L), o)).toBe(false);
+    expect(outer(L).top).toBeGreaterThanOrEqual(0);
+    expect(outer(L).bottom).toBeLessThanOrEqual(776);
+  });
+
+  it('classic well on mobile also keeps clear of the tiny rivals column at the right (S49, S10)', async () => {
+    const { classicWellLayout } = await import('../client/src/render/classicLayout.js');
+    const hud = { left: 0, top: 0, right: 302, bottom: 92 };
+    const next = { left: 312, top: 6, right: 368, bottom: 62 };
+    const rivals = { left: 322, top: 126, right: 368, bottom: 344 };
+    const L = classicWellLayout({ width: 374, height: 748, obstacles: [hud, next, rivals] });
+    for (const o of [hud, next, rivals]) expect(overlaps(outer(L), o)).toBe(false);
+    expect(L.cell).toBeGreaterThanOrEqual(28);
+  });
+
+  it('without obstacles the well is centred and as big as fits', async () => {
+    const { classicWellLayout } = await import('../client/src/render/classicLayout.js');
+    const L = classicWellLayout({ width: 1256, height: 776, margin: 4 });
+    expect(L.cell).toBe(Math.floor((776 - 8) / 21));
+    expect(L.x + L.w / 2).toBeCloseTo(628, 0);
+  });
+});

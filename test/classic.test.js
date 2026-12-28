@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  ClassicBoard, COLS, ROWS, LINE_POINTS, fallInterval, DT,
+  ClassicBoard, COLS, ROWS, LINE_POINTS, fallInterval, DT, CLEAR_ANIM, CLEAR_DELAY, SPAWN_DELAY, preClearRow,
 } from '../client/src/game/classic.js';
 import { ClassicBot } from '../client/src/game/classicBot.js';
 import { REACTION } from '../client/src/game/bot.js';
@@ -212,5 +212,56 @@ describe('classic bot', () => {
       expect(b.score).toBeGreaterThan(0);
       expect(b.toppedOut).toBe(false);
     }
+  });
+});
+
+describe('line-clear animation state (S50)', () => {
+  it('a clear is exposed in the snapshot with its rows (y-up), their cells and an age', () => {
+    const b = new ClassicBoard({ draw: always('I') });
+    expect(b.snapshot().clears).toEqual([]);
+    b.load(['JJJJJJJJJ.', 'ZZZZZZZZZ.']);
+    dropIRight(b);
+    const [c, ...rest] = b.snapshot().clears;
+    expect(rest).toEqual([]);
+    expect(c).toMatchObject({ rows: [0, 1], cells: ['JJJJJJJJJI', 'ZZZZZZZZZI'], age: 0, duration: CLEAR_ANIM });
+    expect(b.score).toBe(100); // scoring unchanged
+    expect(b.snapshot().grid[0]).toBe('.........I'); // collapse already applied
+  });
+
+  it('the clear ages with the simulation, also on a frozen board, and then disappears', () => {
+    const b = new ClassicBoard({ draw: always('I') });
+    b.load(wellRows(1));
+    dropIRight(b);
+    run(b, 0.2);
+    expect(b.snapshot().clears[0].age).toBeCloseTo(0.2, 2);
+    b.frozen = true;
+    run(b, CLEAR_ANIM);
+    expect(b.snapshot().clears).toEqual([]);
+  });
+
+  it('a lock with cleared lines waits CLEAR_DELAY more before the next spawn; a plain lock does not', () => {
+    const b = new ClassicBoard({ draw: always('I') });
+    b.load(wellRows(1));
+    dropIRight(b);
+    run(b, SPAWN_DELAY + 2 * DT);
+    expect(b.active).toBeNull();
+    run(b, CLEAR_DELAY);
+    expect(b.active).not.toBeNull();
+
+    const p = new ClassicBoard({ draw: always('O') });
+    run(p, DT);
+    p.hardDrop();
+    run(p, SPAWN_DELAY + 2 * DT);
+    expect(p.active).not.toBeNull();
+    expect(p.snapshot().clears).toEqual([]);
+  });
+
+  it('preClearRow maps a row after the collapse back to its row before it', () => {
+    expect(preClearRow(0, [0, 1])).toBe(2);
+    expect(preClearRow(2, [3])).toBe(2);
+    expect(preClearRow(3, [3])).toBe(4);
+    expect(preClearRow(1, [1, 3])).toBe(2);
+    expect(preClearRow(2, [1, 3])).toBe(4);
+    expect(preClearRow(5, [])).toBe(5);
   });
 });

@@ -134,6 +134,8 @@ input:focus { border-color: var(--blue-light); }
 }
 /* Desktop: the player's own well always takes the larger share (S21); rivals split the rest. */
 .main-wrap { flex: 0 0 56%; order: -1; touch-action: none; }
+/* Solo match: no rivals, the own well fills the whole arena (S48). */
+.arena.solo .main-wrap { flex: 1 1 auto; }
 #main-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 
 .rivals { display: flex; flex-direction: row; gap: var(--frame); flex: 1; min-width: 0; }
@@ -182,11 +184,33 @@ input:focus { border-color: var(--blue-light); }
 .icon-btn { pointer-events: auto; width: 40px; height: 40px; padding: 0; flex: none; }
 
 .magic {
-  /* Magic offer at the top of the well (S26), between the HUD column and the next piece. */
+  /* Fallback only: GameScreen moves the offer into the HUD column or the button bar (S51). */
   position: absolute; left: 50%; top: 12px; transform: translateX(-50%);
   display: flex; flex-direction: column; align-items: center; gap: 8px;
   animation: pop 0.2s steps(3);
 }
+/* Desktop: the offer sits in the HUD column under the stats (top-left, S26),
+   cards stacked, so it never covers the falling piece or the tower (S51). */
+.hud .magic {
+  position: static; transform: none; align-items: stretch; gap: 6px;
+  pointer-events: auto; animation: pop-h 0.2s steps(3);
+}
+.hud .magic-title { font-size: 9px; }
+.hud .magic-cards { flex-direction: column; gap: 6px; align-items: stretch; }
+.hud .spell { min-width: 0; padding: 8px; font-size: 8px; }
+@keyframes pop-h { from { transform: scale(0.6); } to { transform: scale(1); } }
+/* Touch screens: the offer is the last item of the button bar, cards stacked
+   vertically at the bottom-right (S46), outside the play area (S51). */
+.touch-controls .magic {
+  position: static; transform: none; flex: none; gap: 0; align-items: stretch; animation: none;
+}
+.touch-controls .magic-title { display: none; }
+.touch-controls .magic-cards { flex-direction: column; gap: 4px; height: 64px; }
+.touch-controls .magic .spell {
+  flex: 1; height: auto; min-width: 0; width: 104px; padding: 2px 4px; gap: 0;
+  font: inherit; font-size: 7px; justify-content: center;
+}
+.touch-controls .magic .spell small, .touch-controls .magic .spell kbd { display: none; }
 .magic-title { color: var(--gold); font-size: 11px; text-shadow: 2px 2px 0 var(--red); }
 .magic-cards { display: flex; gap: 10px; }
 .spell { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 12px; min-width: 128px; font-size: 10px; }
@@ -256,6 +280,13 @@ input:focus { border-color: var(--blue-light); }
   .rival.finished { box-shadow: 0 0 0 1px var(--blue-dark), 0 0 0 2px #58f898; }
   .rival.out { opacity: 0.6; }
   .hud { font-size: 8px; }
+  /* Classic (S49): compact HUD (stats in a wrapping row) and a smaller next
+     piece, so the 10x20 well can use almost the whole height. */
+  .game.classic .hud { right: 72px; flex-direction: row; flex-wrap: wrap; gap: 4px; padding: 6px; }
+  .game.classic .hud-left { flex-direction: row; flex-wrap: wrap; gap: 4px; }
+  .game.classic .hud-item { padding: 3px 5px; gap: 6px; border-width: 3px; }
+  .game.classic .icon-btn { width: 32px; height: 32px; }
+  .game.classic #next-canvas { top: 6px; right: 6px; width: 56px; height: 56px; }
   /* Mode picker: one card at a time, changed with the arrows (S29). */
   .choice-row:has(.mode-arrow) { flex-wrap: nowrap; align-items: stretch; width: 100%; }
   .choice-row:has(.mode-arrow) [data-mode]:not(.selected) { display: none; }
@@ -264,13 +295,6 @@ input:focus { border-color: var(--blue-light); }
     display: block; flex: none; width: 48px; font: inherit; font-size: 18px; font-family: system-ui, sans-serif;
     color: var(--white); background: var(--black); border: 4px solid var(--grey-dark); cursor: pointer;
   }
-  /* Magic offer bottom-right, cards stacked vertically (S46): inside the well, so it
-     stays above the button bar and below the rivals column. */
-  .magic {
-    left: auto; top: auto; right: 8px; bottom: 8px; transform: none;
-    align-items: flex-end; z-index: 3; animation: pop-m 0.2s steps(3);
-  }
-  .magic-cards { flex-direction: column; gap: 6px; align-items: stretch; }
-  .spell { min-width: 110px; padding: 8px; }
-  @keyframes pop-m { from { transform: scale(0.6); } to { transform: scale(1); } }
+  /* Magic offer: bottom-right of the button bar on touch screens (S46, S51),
+     in the HUD column otherwise; see the .touch-controls .magic rules. */
 }

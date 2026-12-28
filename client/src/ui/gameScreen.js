@@ -4,6 +4,7 @@ import { Input } from '../input.js';
 import { t } from '../i18n.js';
 import { isDark } from '../game/spells.js';
 import { rivalTagInfo } from './rivalTag.js';
+import { isSoloLayout, magicSlot } from './layout.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -58,9 +59,15 @@ export class GameScreen {
     $('overlay-pause').classList.add('hidden');
     $('overlay-result').classList.add('hidden');
     $('magic').classList.add('hidden');
+    $('magic').dataset.key = ''; // else the same offer (Puzzle Ivy) on the next match stays hidden
     $('toasts').innerHTML = '';
     this.mainView.camTop = null;
     this.buildRivals();
+    // Solo: the own well takes the whole arena (S48). Classic: compact HUD (S49).
+    document.querySelector('#screen-game .arena')?.classList.toggle('solo', isSoloLayout(match.players, match.local));
+    $('screen-game').classList.toggle('classic', match.mode === 'classic');
+    this.mainView.obstacles = null;
+    this.placeMagic();
     match.on('toast', (text, kind, playerId) => {
       if (!playerId || playerId === match.local?.id) this.toast(text, kind);
     });
@@ -101,11 +108,38 @@ export class GameScreen {
     }
   }
 
+  // Magic cards never cover the play area (S51): touch screens put them in the
+  // button bar (bottom-right, stacked, S46), others in the HUD column (top-left,
+  // under the stats, S26). Moved after the constructor bound their buttons.
+  placeMagic() {
+    const slot = magicSlot({ touch: document.body.classList.contains('touch') });
+    const parent = slot === 'bar' ? $('touch-controls') : document.querySelector('#screen-game .hud');
+    const box = $('magic');
+    if (parent && box.parentElement !== parent) parent.appendChild(box);
+  }
+
+  // Rects (CSS px, relative to the main canvas) of the HUD column, the next
+  // piece and the rivals (a column over the well on mobile; outside the canvas
+  // on desktop, where it has no effect), so the classic well avoids them (S49).
+  measureObstacles() {
+    const base = $('main-canvas').getBoundingClientRect();
+    const out = [];
+    for (const el of [document.querySelector('#screen-game .hud'), $('next-canvas'), $('rivals')]) {
+      if (!el) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width && r.height) {
+        out.push({ left: r.left - base.left, top: r.top - base.top, right: r.right - base.left, bottom: r.bottom - base.top });
+      }
+    }
+    return out;
+  }
+
   frame(dt) {
     const m = this.match;
     if (!m) return;
     if (!this.paused || m.online) m.update(dt);
     const me = m.local;
+    if (m.mode === 'classic') this.mainView.obstacles = this.measureObstacles();
     if (me?.snapshot) {
       this.mainView.render(me.snapshot, m.overlayFor(me), dt);
       $('hud-height').textContent = me.snapshot.height.toFixed(1);

@@ -21,6 +21,13 @@ export const LINE_POINTS = [0, 40, 100, 300, 1200];
 export const LINES_PER_LEVEL = 10;
 export const SOFT_DROP_INTERVAL = 1 / 30; // seconds per row while soft dropping
 export const SPAWN_DELAY = 0.1; // seconds between a lock and the next spawn
+// Line clears (S50): like the NES line-clear delay, the next spawn waits this
+// much longer so the break animation (flash, burst, collapse) plays before the
+// next piece appears. The collapse itself is applied at once (scoring and bots
+// see the final grid); the renderer animates it from snapshot.clears.
+export const CLEAR_DELAY = 0.15;
+// Lifetime of a clear entry in snapshot.clears (the fragments outlive the pause).
+export const CLEAR_ANIM = 0.5;
 // NES frames per row (60 fps) by level; 29+ is the "kill screen" speed.
 const NES_FRAMES = [48, 43, 38, 33, 28, 23, 18, 13, 8, 6, 5, 5, 5, 4, 4, 4, 3, 3, 3,
   2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1];
@@ -56,6 +63,14 @@ export function rotatedCells(kind, rot) {
   return out;
 }
 
+// Row index (y-up) of a cell before the collapse of `clearedRows` (y-up rows of
+// the pre-clear grid), given its row index after it. Renderer collapse animation.
+export function preClearRow(row, clearedRows) {
+  let p = row;
+  for (const y of [...clearedRows].sort((a, b) => a - b)) if (y <= p) p++;
+  return p;
+}
+
 export class ClassicBoard {
   // draw: optional piece generator (tests, scripted puzzles); defaults to the
   // shared seeded 7-bag, identical to the physics Board's sequence.
@@ -78,6 +93,8 @@ export class ClassicBoard {
     this.acc = 0;
     this.time = 0;
     this.pieceCount = 0;
+    this.clears = []; // recent line clears {id, rows, cells, age} (S50)
+    this.clearCount = 0;
     this.listeners = {};
   }
 
@@ -101,6 +118,11 @@ export class ClassicBoard {
   }
 
   _tick() {
+    // Clear animations age even on a frozen (topped out / finished) board.
+    if (this.clears.length) {
+      for (const c of this.clears) c.age += DT;
+      this.clears = this.clears.filter((c) => c.age < CLEAR_ANIM - 1e-9);
+    }
     if (this.frozen) return;
     this.time += DT;
     if (!this.active) {
@@ -180,6 +202,10 @@ export class ClassicBoard {
     const full = [];
     for (let r = 0; r < ROWS; r++) if (this.grid[r].every(Boolean)) full.push(r);
     if (full.length) {
+      // Rows y-up ascending with their cells, before they are removed (S50).
+      const rows = full.map((r) => ROWS - 1 - r).reverse();
+      const cells = full.map((r) => this.grid[r].map((k) => k || '.').join('')).reverse();
+      this.clears.push({ id: ++this.clearCount, rows, cells, age: 0 });
       this.grid = this.grid.filter((_, r) => !full.includes(r));
       while (this.grid.length < ROWS) this.grid.unshift(Array(COLS).fill(null));
       // Points use the level the lines were cleared on (NES).
@@ -187,7 +213,7 @@ export class ClassicBoard {
       this.lines += full.length;
       this.level = Math.floor(this.lines / LINES_PER_LEVEL);
     }
-    this.spawnTimer = SPAWN_DELAY;
+    this.spawnTimer = SPAWN_DELAY + (full.length ? CLEAR_DELAY : 0);
     this.emit('landed', a);
     if (full.length) this.emit('lines', full.length);
     // Locking partly above the well also ends the game.
@@ -270,6 +296,10 @@ export class ClassicBoard {
       level: this.level,
       height: this.getTowerHeight(),
       toppedOut: this.toppedOut,
+      // Line clears still animating (S50): rows y-up before the collapse.
+      clears: this.clears.map((c) => ({
+        id: c.id, rows: c.rows.slice(), cells: c.cells.slice(), age: Math.round(c.age * 1000) / 1000, duration: CLEAR_ANIM,
+      })),
     };
   }
 }

@@ -81,6 +81,8 @@ Stack decided with the user: vanilla JS front built by Vite, Node + `ws` server,
 - S58 (L69): "y tambien se desborda el texto en la vista del rival." — mobile rival tile text must fit inside the tile.
 - S59 (L69): "Acomodar texto de las estadisticas para que se vean mas grande mobile." — mobile HUD stats (height, time, lives, pieces, points, lines, level) larger and well laid out.
 - S60 (L69): "Lo de la L y la t que forzaba que se caiga, quitalo, dejalo como antes." — remove T26 narrow-support tipping; back to real physics (L43). S31 as changed by L59 is withdrawn.
+- S61 (L73): "en el modo clasico ajustar hud de las estadisticas" — classic HUD stat boxes (time, points, lines, level) legible and tidy: label and value never overlap, values readable, boxes sized consistently, on mobile and desktop.
+- S62 (L73): "y la sombra hacerla toda blanca." — the classic ghost piece is drawn all white.
 - S8: UI language — user answer "Ambos (i18n)" (Spanish and English with selector).
 
 Out of v1 scope (not requested for the first delivery): Puzzle, Wizard Trials (50), tournaments, cosmetics/DLC, same-device local multiplayer.
@@ -105,6 +107,7 @@ Out of v1 scope (not requested for the first delivery): Puzzle, Wizard Trials (5
 - [x] T28 (S48-S51) Solo full-screen desktop, bigger classic well, line-clear animation, magic cards off the playfield — worker — commit 3eced4a
 - [x] T29 (S52-S56) Mobile magic top stacked, bigger mobile rival data, survival rival lives, NES line clear, classic ghost piece — worker — commit cf8510f
 - [x] T30 (S57-S60) Mobile HUD/rival text overflow and bigger stats; remove T26 tipping (board + bot lookahead) — worker — commit 4b378f8
+- [ ] T31 (S61, S62) Classic HUD stats layout; white ghost — worker
 - [x] T16 (S5.6, L11, L19, S39) Bot stability: fewer collapses in long games (planner stability heuristic) — worker — surfaces: client/src/game/bot.js, test/bot.test.js — commit ec35407
 - [x] T17 (S20) Docker image + compose (port 8081, isolated) + GitHub Actions auto-deploy to the VPS via the existing deploy user — parent — surfaces: Dockerfile, .dockerignore, compose.prod.yaml, .github/workflows/**, README.md
 - [x] T18 (S23, S24, S25) Puzzle mode: limit line, score = landed - lost, lost piece raises the terrain 1 block, turn ends when the tower touches the limit, match ends when everyone did, magic = Ivy only, solo/bots/online — worker
@@ -214,3 +217,4 @@ Delivery strategy: ask-on-risk. Forecast > 400 authored lines; slice boundaries 
 - L70 (parent, zoom question): git history shows the physics camera never zoomed progressively: zoom is fixed by canvas size (blocksWide = max(minWide 20, minTall 28 * cw/ch)) and the camera only scrolls up with the tower (S9, 2a83398). T28 solo full screen on desktop made the canvas ~1256x776, so the view shows ~45 blocks wide instead of ~25: pieces look much smaller (perceived zoom-out). Asked the user.
 - L71 (user decision on zoom): "Dejarlo como está" — no camera change.
 - L72 evidence T30: board.js byte-identical to pre-T26; 4 tests pin L/J/T standing (real physics); bots without tipping lost classic 0, valley 0, pillars 7 (bound 10, no change); headless 390x844: pause glyph centred, no overflow in menu/stats/rival tags, stats 14 px. Suite 272/274 (2 deploy CRLF).
+- L73 (user, verbatim): "en el modo clasico ajustar hud de las estadisticas, y la sombra hacerla toda blanca." Parent observation (546x497 window, mobile layout, no touch): classic stat boxes cramped, tiny labels overlapping values, small next piece; rival tag "Puntos40" runs together; ghost drawn dark brown with tan outline.

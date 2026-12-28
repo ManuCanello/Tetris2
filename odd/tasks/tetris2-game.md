@@ -68,6 +68,10 @@ Stack decided with the user: vanilla JS front built by Vite, Node + `ws` server,
   - S47.2 NES scoring: 1/2/3/4 lines = 40/100/300/1200 x (level+1); level rises every 10 lines.
   - S47.3 end condition chosen in setup: default "until the limit" (a player's game ends when they top out; match ends when everyone topped out); optional "by time": each player's game ends when the time runs out or they top out; match ends when time is up or every player topped out.
   - S47.4 winner = most points; solo, bots and online; no spells, no garbage lines.
+- S48 (L64): "cuando se juega solo, debe estar pantalla completa en desktop." — solo matches (no rivals) on desktop: the player's well uses the full width/height available.
+- S49 (L64): "En el modo clasico que se va mas grande(mobile, desktop)" — the classic 10x20 well is drawn larger on mobile and desktop (fills the available height).
+- S50 (L64): "agrega animaciones cuando se rompe una linea." — classic: cleared lines play a break animation.
+- S51 (L64): "fijate que los poderes no tapen el juego" — the magic offer cards must not cover the playing area (desktop and mobile).
 - S8: UI language — user answer "Ambos (i18n)" (Spanish and English with selector).
 
 Out of v1 scope (not requested for the first delivery): Puzzle, Wizard Trials (50), tournaments, cosmetics/DLC, same-device local multiplayer.
@@ -89,6 +93,7 @@ Out of v1 scope (not requested for the first delivery): Puzzle, Wizard Trials (5
 - [x] T15 (S19, L19) README for the GitHub repo (setup, scripts, controls, architecture) — inline — surfaces: README.md
 - [x] T26 (S31, L59) Narrow-support tipping: upside-down L/J and sideways T must not stay standing — inline after explore — surfaces: client/src/game/board.js, test/core.test.js — commit 28e8729
 - [x] T27 (S47) Classic mode (grid Tetris, NES scoring, optional time limit, solo/bots/online) — worker — commit 86c41b5
+- [x] T28 (S48-S51) Solo full-screen desktop, bigger classic well, line-clear animation, magic cards off the playfield — worker — commit 3eced4a
 - [x] T16 (S5.6, L11, L19, S39) Bot stability: fewer collapses in long games (planner stability heuristic) — worker — surfaces: client/src/game/bot.js, test/bot.test.js — commit ec35407
 - [x] T17 (S20) Docker image + compose (port 8081, isolated) + GitHub Actions auto-deploy to the VPS via the existing deploy user — parent — surfaces: Dockerfile, .dockerignore, compose.prod.yaml, .github/workflows/**, README.md
 - [x] T18 (S23, S24, S25) Puzzle mode: limit line, score = landed - lost, lost piece raises the terrain 1 block, turn ends when the tower touches the limit, match ends when everyone did, magic = Ivy only, solo/bots/online — worker
@@ -189,3 +194,5 @@ Delivery strategy: ask-on-risk. Forecast > 400 authored lines; slice boundaries 
 - L61 (user answers, verbatim): see S47.
 - L62 T26 design (parent, from explorer): per-tick _tipNarrow in Board._tick for placed dynamic pieces without joints; support span from upward-normal manifold points; span <= ~1.0 and |CoM.x - mid| > ~0.15 -> torque toward the CoM side just beating the edge moment, wake body, stop past ~0.6 rad.
 - L63 evidence: T16 normal bots lost (seeds 1-8 x 60 s, with T26 tipping) classic 47->19, valley 53->26, pillars 78->26; holdout seeds 9-16 60->11, 48->11, 63->29; bot frame cost p99 ~25 ms during a search. T27 classic: 13 engine tests, protocol score max raised to 999999 (NES). Full suite 253/255 (2 deploy CRLF artefacts). Not yet checked by a human in the browser: sound, break animation, tipping feel, classic mode.
+- L64 (user, verbatim): "cuando se juega solo, debe estar pantalla completa en desktop.En el modo clasico que se va mas grande(mobile, desktop) y agrega animaciones cuando se rompe una linea.fijate que los poderes no tapen el juego"
+- L65 evidence T28: 10 new tests, suite 263/265 (2 deploy CRLF); headless rects at 1280x800 and 390x844 show no overlap of magic/HUD/next with the playfield; solo desktop well 1256x776; classic cell 36 px desktop, 30.7 px mobile. Known: race goal label can sit under the HUD column on desktop.

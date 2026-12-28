@@ -55,6 +55,14 @@ Stack decided with the user: vanilla JS front built by Vite, Node + `ws` server,
 - S36 (L51): "agrega las colisiones laterales, que se pueda tocar una pieza de lado" — pressing toward a block when the half-block step does not fit moves the falling piece the remaining distance until it touches that block; the side contact then releases it (S33).
 - S37 (L53): "en la enredadera debes poner la skin a la pieza a la cual se le pego la enredadera" — pieces glued by an Ivy piece also show the ivy skin.
 - S38 (L53): "Revisa que en el puzzle siempre sale el mismo" — check/fix that Puzzle scenarios really vary between matches.
+- S39 (L56): "arranca con el T6" (= T16, bot stability per L20) plus the L48 follow-up: bots must lose fewer pieces on the Puzzle bases 'valley' and 'pillars'.
+- S40 (L56): "En el modo puzzle, cuando la ficha llega al limite y se rompe, hacer una animacion."
+- S41 (L56, narrowed by L58): "En el modo enredadera, cuando la enredadera toca otra pieza, debe pasar ademas la skin de enredadera." + "la enredadera debe contagiar solo a quien pega la pieza, los demas no hacen falta" — only pieces welded to the ivy piece wear the ivy skin (including the side-contact path while falling); touching after the glue window or static pieces get no skin.
+- S42 (L56): "Agregar sonidos al juego."
+- S43 (L56): "Otro error que encontre, jugando online, en el modo puzzle, es que no aperce el puntaje del rival."
+- S44 (L56): "En el modo puzzle ademas, tanto en mobile como en el desktop, debe aperecer el puntaje de bloques del rival."
+- S45 (L56): "En modo mobile , debe aparecer si termino o no." — parent interpretation: each tiny rival tile shows whether that rival finished (or is out / still playing).
+- S46 (L56): "En modo mobile, la magias deber aparecer abajo a la derecha en vertical."
 - S8: UI language — user answer "Ambos (i18n)" (Spanish and English with selector).
 
 Out of v1 scope (not requested for the first delivery): Puzzle, Wizard Trials (50), tournaments, cosmetics/DLC, same-device local multiplayer.
@@ -74,7 +82,7 @@ Out of v1 scope (not requested for the first delivery): Puzzle, Wizard Trials (5
 - [x] T10 (S7, L5) NES-style visual redesign — inline — commit 299c8c1
 - [x] T13 (S16-S18) Remove Auto Build; race: no spawns while above the goal; fix overlapping pieces — inline
 - [x] T15 (S19, L19) README for the GitHub repo (setup, scripts, controls, architecture) — inline — surfaces: README.md
-- [ ] T16 (S5.6, L11, L19) Bot stability: fewer collapses in long games (planner stability heuristic) — worker — surfaces: client/src/game/bot.js, test/bot.test.js
+- [ ] T16 (S5.6, L11, L19, S39) Bot stability: fewer collapses in long games (planner stability heuristic) — worker — surfaces: client/src/game/bot.js, test/bot.test.js
 - [x] T17 (S20) Docker image + compose (port 8081, isolated) + GitHub Actions auto-deploy to the VPS via the existing deploy user — parent — surfaces: Dockerfile, .dockerignore, compose.prod.yaml, .github/workflows/**, README.md
 - [x] T18 (S23, S24, S25) Puzzle mode: limit line, score = landed - lost, lost piece raises the terrain 1 block, turn ends when the tower touches the limit, match ends when everyone did, magic = Ivy only, solo/bots/online — worker
 - [x] T19 (S32) Puzzle base scenarios (5 shapes, random per match, same online) — worker — surfaces: client/src/game/board.js, client/src/game/match.js, client/src/render/renderer.js, client/src/i18n.js, client/src/ui/gameScreen.js, test/core.test.js, test/match.test.js
@@ -82,6 +90,10 @@ Out of v1 scope (not requested for the first delivery): Puzzle, Wizard Trials (5
 - [x] T20 (S33) Side contact releases the active piece — inline after T19 (same file board.js)
 - [x] T14 (S19) Push to GitHub ManuCanello/Tetris2 — parent
 - [x] T12 (S11-S15) Softer hitboxes/landing, no lost-block toast, smooth high-res rendering, race 3 s countdown, gesture-only mobile controls — inline
+- [ ] T22 (S42) Sound effects (WebAudio synth, mute toggle) — worker — surfaces: client/src/audio.js, client/src/main.js, client/index.html, client/src/i18n.js, test/audio.test.js, README.md
+- [ ] T23 (S44, S45, S46) Rival tiles show puzzle score + finished state; mobile magic bottom-right vertical — worker — surfaces: client/src/ui/**, client/src/style.css, test/ui.test.js
+- [ ] T24 (S40, S43) Puzzle limit-break animation; rival score travels online — worker — surfaces: client/src/game/match.js, client/src/render/renderer.js, client/src/online.js, shared/protocol.js, server/**, test/match.test.js, test/online.test.js, test/server.test.js
+- [ ] T25 (S41) Ivy skin passes to every piece the ivy touches — worker — surfaces: client/src/game/board.js, test/core.test.js, test/spells.test.js
 - [x] T11 (S9, S10, S5.4) Camera follows tower zoomed out; survival without limit line; mobile tiny translucent rivals top-right — inline
 
 Delivery strategy: ask-on-risk. Forecast > 400 authored lines; slice boundaries are recorded per commit.
@@ -162,3 +174,6 @@ Delivery strategy: ask-on-risk. Forecast > 400 authored lines; slice boundaries 
 - L53 (user, verbatim): "en la enredadera debes poner la skin a la pieza a la cual se le pego la enredadera. Sube todo luego de terminar. Revisa que en el puzzle siempre sale el mismo"
 - L54: S38 dropped by the user ("dejalo") after the check found nothing to fix (uniform draw over 2000 seeds; 11 UI starts gave 4 different bases; production bundle contains all 5 scenarios). S36 deployed (run 52068100156 green).
 - L55 evidence S37: pieces welded by an Ivy piece get mods.ivyGlued (in the snapshot) and the renderer draws them with the ivy skin (RED -> GREEN). 162 tests.
+- L56 (user, verbatim): "Si, arranca con el T6. En el modo puzzle, cuando la ficha llega al limite y se rompe, hacer una animacion. En el modo enredadera, cuando la enredadera toca otra pieza, debe pasar ademas la skin de enredadera. Agregar sonidos al juego. Otro error que encontre, jugando online, en el modo puzzle, es que no aperce el puntaje del rival. En el modo puzzle ademas, tanto en mobile como en el desktop, debe aperecer el puntaje de bloques del rival. En modo mobile , debe aparecer si termino o no. En modo mobile, la magias deber aparecer abajo a la derecha en vertical. Lanza 5 agentes, uno para el sonido, uno para el t6, otro para lo mobile y otro para lo de los puzzles"
+- L57 (parent): fresh clone in C:/Users/canel/Downloads/Codigo/tetris2, branch feat/sound-puzzle-mobile. Baseline 160/162: the 2 test/deploy.test.js failures come from core.autocrlf=true (CRLF in the checkout), not from code. The old T16 stash lived in the previous clone and is not available. Five workers (user request): T16 bots, T22 sound, T23 rival tiles/mobile, T24 puzzle, T25 ivy. Contract T23<->T24: every rival player object exposes `score` (live) and `finalScore` (set when finished) in Puzzle, remote ones included via setRemoteState; T23 renders `finalScore ?? score ?? 0`. Workers do not commit; the parent commits per task.
+- L58 (user, verbatim): "la enredadera debe contagiar solo a quien pega la pieza, los demas no hacen falta"

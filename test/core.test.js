@@ -310,27 +310,27 @@ describe('Ivy glue (S27)', () => {
 
   const skinIn = (board, p) => board.snapshot().pieces.find((x) => x.id === p.id).mods.ivyGlued;
 
-  it('a piece that lands on the Ivy piece after the window still wears the ivy skin (S41)', () => {
+  it('a piece that lands on the Ivy piece after the window is not glued and keeps its normal skin (S41, L58)', () => {
     const board = new Board({ seed: 4, platformWidth: 10 });
     const ivy = dropColumn(board, 0, { ivy: true });
     for (let i = 0; i < 60 * 3; i++) board.step(DT); // window elapsed
     const late = dropColumn(board, 0); // touches the Ivy piece from above
     for (let i = 0; i < 30; i++) board.step(DT);
     expect(late.state).toBe('placed');
-    expect(skinIn(board, late)).toBe(true);
+    expect(skinIn(board, late)).toBeFalsy();
     // Physics unchanged (S27, L38): no weld after the window, still dynamic.
     expect(weldedTo(ivy, late)).toBe(false);
     expect(late.body.getType()).toBe('dynamic');
   });
 
-  it('a static (petrified) piece the Ivy piece lands on wears the ivy skin (S41)', () => {
+  it('a static (petrified) piece the Ivy piece lands on is not glued and keeps its normal skin (S41, L58)', () => {
     const board = new Board({ seed: 4, platformWidth: 10 });
     const stone = dropColumn(board, 0, { petrify: true });
     expect(stone.body.getType()).toBe('static');
     const ivy = dropColumn(board, 0, { ivy: true }); // lands on top of the stone
     for (let i = 0; i < 10; i++) board.step(DT);
     expect(ivy.state).toBe('placed');
-    expect(skinIn(board, stone)).toBe(true);
+    expect(skinIn(board, stone)).toBeFalsy();
     expect(stone.body.getType()).toBe('static'); // still anchored, no weld to static
     expect(weldedTo(ivy, stone)).toBe(false);
   });

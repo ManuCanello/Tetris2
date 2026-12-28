@@ -252,10 +252,7 @@ export class Board {
       // touches while settling (S27); see _ivyGlue.
       piece.ivyUntil = this.time + IVY_WINDOW;
       piece.glued = new Set();
-      for (const other of piece.touching) {
-        this._ivySkin(other);
-        this._glue(piece, other);
-      }
+      for (const other of piece.touching) this._glue(piece, other);
     }
     this.emit('landed', piece);
   }
@@ -269,27 +266,19 @@ export class Board {
     if (!other.getUserData()?.piece) return; // glue to blocks only
     piece.glued.add(other);
     this.world.createJoint(WeldJoint({}, body, other, body.getWorldCenter()));
-    this._ivySkin(other); // glued blocks wear the ivy skin (S37)
-  }
-
-  // Every block an Ivy piece touches wears the ivy skin (S37, S41): also static
-  // ones and those touching it after the glue window. Visual flag only.
-  _ivySkin(other) {
-    const piece = other.getUserData()?.piece;
-    if (piece) piece.mods.ivyGlued = true;
+    // Only blocks the Ivy actually glues wear the ivy skin (S37, S41, L58).
+    other.getUserData().piece.mods.ivyGlued = true;
   }
 
   // Called after each physics step (never inside contact callbacks). Welds only
-  // inside the Ivy window (S27, L38); the skin passes on any contact (S41).
+  // inside the Ivy window (S27, L38); later contacts neither glue nor skin.
   _ivyGlue() {
     for (const p of this.pieces) {
-      if (!p.ivyUntil || p.state !== 'placed') continue;
-      const sticky = this.time <= p.ivyUntil;
+      if (!p.ivyUntil || p.state !== 'placed' || this.time > p.ivyUntil) continue;
       for (let ce = p.body.getContactList(); ce; ce = ce.next) {
         const c = ce.contact;
         if (!c.isTouching() || c.getFixtureA().isSensor() || c.getFixtureB().isSensor()) continue;
-        this._ivySkin(ce.other);
-        if (sticky) this._glue(p, ce.other);
+        this._glue(p, ce.other);
       }
     }
   }

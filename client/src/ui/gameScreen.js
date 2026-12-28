@@ -4,7 +4,7 @@ import { Input } from '../input.js';
 import { t } from '../i18n.js';
 import { isDark } from '../game/spells.js';
 import { rivalTagInfo } from './rivalTag.js';
-import { isSoloLayout, magicSlot } from './layout.js';
+import { isSoloLayout, magicSlot, rivalRenderDt } from './layout.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -190,10 +190,14 @@ export class GameScreen {
       lives.dataset.key = '';
       lives.innerHTML = '';
     }
+    // Rival boards at 30 fps (rivalRenderDt); their tags every frame (cached).
+    this.frameNo = (this.frameNo || 0) + 1;
+    let rivalIndex = 0;
     for (const p of m.players) {
       const rv = this.rivalViews.get(p.id);
       if (!rv || !p.snapshot) continue;
-      rv.view.render(p.snapshot, m.overlayFor(p), dt);
+      const rdt = rivalRenderDt(rv, this.frameNo, rivalIndex++, dt);
+      if (rdt != null) rv.view.render(p.snapshot, m.overlayFor(p), rdt);
       this.updateRivalTag(rv, p);
     }
     this.updateMagic();

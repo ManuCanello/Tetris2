@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { Vec2, Box } from 'planck';
+import { Vec2, Box, World } from 'planck';
 import { Board, DT } from '../client/src/game/board.js';
-import { planPlacement, Bot } from '../client/src/game/bot.js';
+import { planPlacement, Bot, SIM } from '../client/src/game/bot.js';
 import { centeredCells, cellsOf, KINDS } from '../client/src/game/pieces.js';
 
 function spawned(opts) {
@@ -184,6 +184,37 @@ describe('Bot', () => {
     expect(landed).toBe(10);
     expect(lost).toBeLessThanOrEqual(1);
     expect(height).toBeGreaterThan(3);
+  });
+
+  // Performance: the physics lookahead is spread over frames so several bots
+  // never stall a frame (each runs at most SIM.stepsPerFrame replay steps).
+  it('runs at most SIM.stepsPerFrame lookahead steps per update', () => {
+    const board = spawned({ seed: 4, platformWidth: 8 });
+    const bot = new Bot(board, { level: 'normal', rand: () => 0.5 });
+    let landed = 0;
+    board.on('landed', () => landed++);
+    const step = World.prototype.step;
+    let replay = 0;
+    World.prototype.step = function (...args) {
+      if (this !== board.world) replay++;
+      return step.apply(this, args);
+    };
+    let worst = 0;
+    let total = 0;
+    try {
+      for (let t = 0; t < 60 && landed < 6; t += DT) {
+        replay = 0;
+        bot.update(DT);
+        worst = Math.max(worst, replay);
+        total += replay;
+        board.step(DT);
+      }
+    } finally {
+      World.prototype.step = step;
+    }
+    expect(landed).toBe(6);
+    expect(total).toBeGreaterThan(0);
+    expect(worst).toBeLessThanOrEqual(SIM.stepsPerFrame ?? 12);
   });
 
   it('stops acting when the board is frozen', () => {

@@ -206,3 +206,30 @@ describe('classic well bottom space (L76)', () => {
     }
   });
 });
+
+// Performance: rival boards are small, so they are drawn at 30 fps (every
+// other 60 fps frame), staggered so each frame draws about half of them.
+describe('rival render throttle', () => {
+  it('draws each rival every other frame, staggered by index, with the skipped time', async () => {
+    const { rivalRenderDt } = await import('../client/src/ui/layout.js');
+    const dt = 1 / 60;
+    const a = {};
+    const b = {};
+    const drawn = [];
+    for (let frame = 1; frame <= 4; frame++) {
+      drawn.push([rivalRenderDt(a, frame, 0, dt), rivalRenderDt(b, frame, 1, dt)]);
+    }
+    // Frame 1 draws both (first draw), then rival 0 on even frames, rival 1 on odd.
+    expect(drawn).toEqual([
+      [dt, dt],
+      [dt, null],
+      [null, 2 * dt],
+      [2 * dt, null],
+    ]);
+  });
+
+  it('draws on the first call so a new rival view is never left blank', async () => {
+    const { rivalRenderDt } = await import('../client/src/ui/layout.js');
+    expect(rivalRenderDt({}, 1, 0, 0.01)).toBe(0.01);
+  });
+});

@@ -6,6 +6,7 @@ import { GameScreen } from './ui/gameScreen.js';
 import { randomSeed } from '../../shared/rng.js';
 import { registerPWA } from './pwa.js';
 import { initOnline } from './online.js';
+import { createAudio, attachMatchSounds } from './audio.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -31,6 +32,50 @@ const game = new GameScreen({
   onAgain: () => startLocal(),
 });
 
+// Sound (S42): every match (local here, online in online.js) goes through
+// game.start, and every start/quit through game.stop, so the listener is
+// attached per match instance and detached on the next start or quit.
+const audio = createAudio();
+let detachSounds = null;
+const baseStart = game.start.bind(game);
+const baseStop = game.stop.bind(game);
+game.stop = () => {
+  detachSounds?.();
+  detachSounds = null;
+  baseStop();
+};
+game.start = (match) => {
+  baseStart(match);
+  detachSounds = attachMatchSounds(match, audio.play, { isPaused: () => game.paused });
+};
+
+function renderSoundButtons() {
+  const key = audio.isMuted() ? 'soundOff' : 'soundOn';
+  for (const id of ['btn-sound', 'btn-sound-pause']) {
+    const btn = $(id);
+    if (!btn) continue;
+    btn.dataset.i18n = key; // keeps the language switch working
+    btn.textContent = t(key);
+    btn.setAttribute('aria-pressed', String(!audio.isMuted()));
+  }
+}
+
+function initSound() {
+  // Autoplay policy: the AudioContext is created/resumed only by a user gesture.
+  const unlock = () => audio.unlock();
+  window.addEventListener('pointerdown', unlock, true);
+  window.addEventListener('keydown', unlock, true);
+  for (const id of ['btn-sound', 'btn-sound-pause']) {
+    $(id)?.addEventListener('click', () => {
+      audio.unlock();
+      audio.toggleMuted();
+      renderSoundButtons();
+      audio.play('toggle');
+    });
+  }
+  renderSoundButtons();
+}
+
 export function startLocal() {
   const players = [{ id: 'me', name: t('you'), type: 'local' }];
   for (let i = 1; i <= setup.bots; i++) players.push({ id: `bot${i}`, name: t('bot', { n: i }), type: 'bot' });
@@ -41,6 +86,7 @@ export function startLocal() {
 function init() {
   document.documentElement.lang = getLang();
   applyI18n(document);
+  initSound();
   const touch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
   document.body.classList.toggle('touch', touch);
   window.addEventListener('touchstart', () => document.body.classList.add('touch'), { once: true });

@@ -23,6 +23,13 @@ The full game design lives in [`tetris2.md`](tetris2.md) (Spanish).
     Bubble, Ghosts, Mist, Grass, plus the Super and Super Duper combos.
 - **Rivals**: 0–3 local bots, or online rooms for up to 4 players over WebSocket.
 - **NES pixel-art look** (Press Start 2P font bundled), Spanish and English UI.
+- **Retro sound effects** synthesized live with the Web Audio API (no audio files):
+  move, rotate, soft drop, landing, lost piece, magic ready / cast / cast on you,
+  extra life, life lost, eliminated, race countdown and goal, puzzle turn finished,
+  match win / lose. Audio starts after the first click, tap or key press (browser
+  autoplay policy) and stays silent where Web Audio is unavailable.
+  **Sound: ON/OFF** toggle in the main menu and in the pause overlay; the choice
+  is saved in `localStorage` (`tetris2.muted`).
 - **PWA**: installable, plays offline against bots after the first visit
   (production build only).
 
@@ -80,6 +87,7 @@ Rollback: on the server, `cd /opt/tetris2` and run
 | Drop faster | ↓ or S | ▼ button (hold) |
 | Light / dark magic | 1 / 2 (or Q / E) | tap the card |
 | Pause | Esc or P | pause button |
+| Mute / unmute | **Sound** button (menu or pause) | same |
 
 ## Architecture
 
@@ -90,6 +98,7 @@ client/            Vanilla JS front end (Vite root)
   src/render/      NES-style canvas renderer and procedural pixel assets
   src/ui/          game screen (HUD, rival panels, magic cards, results)
   src/online.js    lobby + online session; src/net.js WebSocket client
+  src/audio.js     Web Audio synth, event -> sound mapping, mute toggle
   public/          PWA manifest, service worker, icons
 server/            Node HTTP server + ws rooms (rooms.js is transport-agnostic)
 shared/            protocol (message validation) and seeded RNG used by both sides

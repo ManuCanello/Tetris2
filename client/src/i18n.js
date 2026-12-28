@@ -27,6 +27,8 @@ const DICT = {
     back: 'Volver',
     settings: 'Ajustes',
     language: 'Idioma',
+    soundOn: 'Sonido: SÍ',
+    soundOff: 'Sonido: NO',
     howToPlay: 'Cómo jugar',
     howToText:
       'Mové la pieza con ← → o A D, rotá con ↑ / X (Z al revés) y bajá rápido con ↓. ' +
@@ -114,6 +116,8 @@ const DICT = {
     back: 'Back',
     settings: 'Settings',
     language: 'Language',
+    soundOn: 'Sound: ON',
+    soundOff: 'Sound: OFF',
     howToPlay: 'How to play',
     howToText:
       'Move the piece with ← → or A D, rotate with ↑ / X (Z counter-clockwise) and drop faster with ↓. ' +

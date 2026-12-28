@@ -493,6 +493,88 @@ describe('Puzzle base scenarios (S32)', () => {
   });
 });
 
+describe('narrow-support tipping (S31, L59)', () => {
+  // Drop a custom shape at x on the flat 8-wide base, then stop spawning so
+  // nothing else lands on it, and let physics run for `seconds`.
+  function standAlone(cells, x = 0, seconds = 4) {
+    const board = new Board({ seed: 6, platformWidth: 8 });
+    for (let i = 0; i < 200 && !board.active; i++) board.step(DT);
+    const p = board.active;
+    board.reshapeActive({ cells, color: 'L' });
+    p.body.setPosition({ x, y: p.body.getPosition().y });
+    for (let i = 0; i < 60 * 15 && p.state === 'active'; i++) board.step(DT);
+    board.frozen = true;
+    if (board.active) board.removePiece(board.active, 'removed');
+    settle(board, seconds);
+    return { board, p };
+  }
+  const tilt = (p) => Math.abs(p.body.getAngle());
+
+  // Upside-down L / J on the stem, T on its side: the centre of mass is 0.25
+  // off the single supporting cell (inside it), real physics would keep them up.
+  const TIPS = [
+    ['upside-down L on its stem', [[1, 0], [1, 1], [1, 2], [0, 2]]],
+    ['upside-down J on its stem', [[0, 0], [0, 1], [0, 2], [1, 2]]],
+    ['T on its side (one cell down)', [[0, 0], [0, 1], [0, 2], [1, 1]]],
+    ['T on its other side', [[1, 0], [1, 1], [1, 2], [0, 1]]],
+  ];
+  for (const [name, cells] of TIPS) {
+    it(`${name} standing alone tips over`, () => {
+      const { board, p } = standAlone(cells);
+      expect(p.state).toBe('placed');
+      expect(board.pieces).toContain(p);
+      expect(tilt(p)).toBeGreaterThan(0.5);
+    });
+  }
+
+  // [name, cells]: balanced or wide supports keep the real physics.
+  const STAYS = [
+    ['a vertical I', [[0, 0], [0, 1], [0, 2], [0, 3]]],
+    ['a 1x2 column', [[0, 0], [0, 1]]],
+    ['an L lying flat on its long side', [[0, 0], [1, 0], [2, 0], [0, 1]]],
+    ['an upright L (foot down)', [[0, 0], [0, 1], [0, 2], [1, 0]]],
+    ['an upside-down T on its centre cell', [[1, 0], [0, 1], [1, 1], [2, 1]]],
+  ];
+  for (const [name, cells] of STAYS) {
+    it(`${name} stays upright where it landed`, () => {
+      const { p } = standAlone(cells);
+      const x0 = p.body.getPosition().x;
+      expect(p.state).toBe('placed');
+      expect(tilt(p)).toBeLessThan(0.05);
+      expect(Math.abs(p.body.getPosition().x - x0)).toBeLessThan(0.05);
+    });
+  }
+
+  it('a stacked tower of columns and a bridge over two columns stay put', () => {
+    const board = new Board({ seed: 6, platformWidth: 8 });
+    const drop = (cells, x) => {
+      for (let i = 0; i < 200 && !board.active; i++) board.step(DT);
+      const p = board.active;
+      board.reshapeActive({ cells, color: 'I' });
+      p.body.setPosition({ x, y: p.body.getPosition().y });
+      for (let i = 0; i < 60 * 15 && p.state === 'active'; i++) board.step(DT);
+      settle(board, 0.5);
+      return p;
+    };
+    const col = [[0, 0], [0, 1]];
+    const a = drop(col, -1.5);
+    const b = drop(col, 1.5);
+    const bridge = drop([[0, 0], [1, 0], [2, 0], [3, 0]], 0); // I over both columns
+    const top = drop(col, 0.5); // column standing on the bridge
+    const x0 = [a, b, bridge, top].map((p) => p.body.getPosition().x);
+    board.frozen = true;
+    if (board.active) board.removePiece(board.active, 'removed');
+    settle(board, 4);
+    [a, b, bridge, top].forEach((p, i) => {
+      expect(Math.abs(p.body.getPosition().x - x0[i])).toBeLessThan(0.05);
+    });
+    for (const p of [a, b, bridge, top]) {
+      expect(p.state).toBe('placed');
+      expect(tilt(p)).toBeLessThan(0.05);
+    }
+  });
+});
+
 describe('touching a piece from the side (S36)', () => {
   it('pressing toward a neighbour slides the falling piece until it touches it, then the contact releases it', () => {
     const board = new Board({ seed: 2, platformWidth: 10 });

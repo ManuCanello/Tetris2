@@ -7,8 +7,10 @@ import { DT, GRAVITY, BLOCK_SKIN, FRICTION, ICE_FRICTION } from './board.js';
 // Tuned so bots stay beatable: only hard bots soft-drop.
 export const REACTION = { easy: 0.4, normal: 0.25, hard: 0.08 };
 const EASY_ERROR_CHANCE = 0.3;
-const SWEEP_STEP = 0.25;
-const REFINE_ITERS = 6;
+// Coarse sweep step, kept below the cell height so consecutive boxes overlap
+// (the sweep can never tunnel through an obstacle), then bisection.
+const SWEEP_STEP = 0.95;
+const REFINE_ITERS = 7;
 const FALL_FLOOR = -1.5; // a piece bottom below this has missed the platform
 const SURFACE_EPS = 0.08;
 // Ray offsets under a cell, in half-cell units, to find what really holds it.
@@ -16,7 +18,6 @@ const SUPPORT_RAYS = [-0.9, -0.45, 0, 0.45, 0.9];
 // Sweep boxes are slightly larger than canPlace's inset boxes: a falling box
 // that is flush with a neighbour catches on its top corner, so flush counts.
 const SWEEP_SHRINK = 0.005;
-const IDENTITY = new Transform(Vec2(0, 0), 0);
 
 export const DEFAULT_WEIGHTS = {
   top: 1.0, // resulting piece top
@@ -63,17 +64,29 @@ function heightProfile(board, ignore, fromY) {
   return xs.map((x) => ({ x, h: Math.max(0, surfaceBelow(board, x, fromY, ignore) ?? 0) }));
 }
 
+// Sweep boxes of `piece` at `angle` relative to its centre, built once per
+// rotation, and the offset of the piece bottom below its centre.
+function localShapes(piece, angle) {
+  const boxes = cellBoxes(piece, 0, 0, angle);
+  return {
+    shapes: boxes.map((b) => Box(b.h - SWEEP_SHRINK, b.h - SWEEP_SHRINK, Vec2(b.x, b.y), 0)),
+    minX: Math.min(...boxes.map((b) => b.x - b.h)),
+    maxX: Math.max(...boxes.map((b) => b.x + b.h)),
+    bottom: bottomOf(boxes),
+  };
+}
+
 // Read-only overlap test of the virtual piece against the world.
-function fits(board, piece, x, y, angle) {
+function fits(board, piece, x, y, local) {
   const aabb = new AABB();
-  for (const b of cellBoxes(piece, x, y, angle)) {
-    const shape = Box(b.h - SWEEP_SHRINK, b.h - SWEEP_SHRINK, Vec2(b.x, b.y), 0);
-    shape.computeAABB(aabb, IDENTITY, 0);
+  const xf = new Transform(Vec2(x, y), 0);
+  for (const shape of local.shapes) {
+    shape.computeAABB(aabb, xf, 0);
     let hit = false;
     board.world.queryAABB(aabb, (fixture) => {
       const body = fixture.getBody();
       if (body === piece.body || fixture.isSensor()) return true;
-      if (testOverlap(shape, 0, fixture.getShape(), 0, IDENTITY, body.getTransform())) {
+      if (testOverlap(shape, 0, fixture.getShape(), 0, xf, body.getTransform())) {
         hit = true;
         return false;
       }
@@ -84,21 +97,42 @@ function fits(board, piece, x, y, angle) {
   return true;
 }
 
+// Highest top of any solid fixture (the active piece excluded) whose box
+// overlaps the x span [minX, maxX] below `fromY`; -Infinity when none.
+function obstacleTop(board, piece, minX, maxX, fromY) {
+  const query = new AABB(Vec2(minX, FALL_FLOOR - 10), Vec2(maxX, fromY));
+  const aabb = new AABB();
+  let top = -Infinity;
+  board.world.queryAABB(query, (fixture) => {
+    const body = fixture.getBody();
+    if (body === piece.body || fixture.isSensor()) return true;
+    fixture.getShape().computeAABB(aabb, body.getTransform(), 0);
+    if (aabb.upperBound.x > minX && aabb.lowerBound.x < maxX) top = Math.max(top, aabb.upperBound.y);
+    return true;
+  });
+  return top;
+}
+
 // Lowest y the piece can fall to at column x, sweeping downward.
-function dropY(board, piece, x, startY, angle) {
+function dropY(board, piece, x, startY, angle, local = localShapes(piece, angle)) {
   if (!board.canPlace(piece, Vec2(x, startY), angle)) return null;
-  let ok = startY;
-  let y = startY;
+  const step = Math.min(SWEEP_STEP, 1.9 * (0.5 * (piece.scale || 1) - SWEEP_SHRINK));
+  // Nothing can stop the piece above the highest obstacle in its x span, so
+  // the sweep starts just above it instead of at the spawn height.
+  const top = obstacleTop(board, piece, x + local.minX, x + local.maxX, startY);
+  const free = top === -Infinity ? FALL_FLOOR - 4 + step / 2 : top - local.bottom + 0.05;
+  let ok = free < startY && fits(board, piece, x, free, local) ? free : startY;
+  let y = ok;
   for (;;) {
-    y -= SWEEP_STEP;
+    y -= step;
     if (y < FALL_FLOOR - 4) return { y: ok, air: true };
-    if (!fits(board, piece, x, y, angle)) break;
+    if (!fits(board, piece, x, y, local)) break;
     ok = y;
   }
   let lo = y;
   for (let i = 0; i < REFINE_ITERS; i++) {
     const mid = (lo + ok) / 2;
-    if (fits(board, piece, x, mid, angle)) ok = mid;
+    if (fits(board, piece, x, mid, local)) ok = mid;
     else lo = mid;
   }
   return { y: ok, air: false };
@@ -213,9 +247,10 @@ export function evaluatePlacements(board, { weights } = {}) {
   const out = [];
   for (let r = 0; r <= maxRot; r++) {
     const angle = angle0 + (r * Math.PI) / 2;
+    const local = localShapes(piece, angle);
     for (let k = kMin; k <= kMax; k++) {
       const x = pos.x + k * 0.5;
-      const drop = dropY(board, piece, x, startY, angle);
+      const drop = dropY(board, piece, x, startY, angle, local);
       if (!drop) continue;
       const { score, features } = drop.air
         ? { score: -1e6, features: { air: true } }
@@ -242,6 +277,7 @@ export const SIM = {
   settleTilt: 0.15,
   restCheck: 6, // steps between at-rest checks
   restSpeed: 0.05, // below this (blocks/s, rad/s) a body is at rest
+  stepsPerFrame: 12, // replay steps a Bot runs per frame (bounds frame cost)
 };
 
 // Copy of every solid body of the board (the active piece excluded), with the
@@ -284,9 +320,10 @@ function cloneWorld(board, ignore) {
   return { world, bodies };
 }
 
-// Penalty for dropping the piece at candidate c: blocks that fall off and how
-// much the piece and the tower move or tilt in the next SIM.time seconds.
-function simulatePenalty(board, piece, c, angle0) {
+// Physics replay of candidate c in a throw-away world: blocks that fall off
+// and how much the piece and the tower move or tilt in the next SIM.time
+// seconds. Resumable: runSim advances it by a bounded number of steps.
+function startSim(board, piece, c, angle0) {
   const { world, bodies } = cloneWorld(board, piece.body);
   const k = piece.scale || 1;
   const body = world.createBody({
@@ -302,12 +339,27 @@ function simulatePenalty(board, piece, c, angle0) {
   }
   bodies.push(body);
   const start = bodies.map((b) => ({ p: b.getPosition().clone(), a: b.getAngle() }));
-  // Stop early once everything is at rest: a still tower stays still.
-  const steps = Math.round(SIM.time / DT);
-  for (let i = 1; i <= steps; i++) {
-    world.step(DT, 8, 3);
-    if (i % SIM.restCheck === 0 && bodies.every(atRest)) break;
+  return { c, world, bodies, start, i: 0, steps: Math.round(SIM.time / DT), done: false };
+}
+
+// Runs at most `budget` steps of the replay; returns the steps used.
+function runSim(job, budget) {
+  let used = 0;
+  while (used < budget && job.i < job.steps) {
+    job.world.step(DT, 8, 3);
+    job.i++;
+    used++;
+    // Stop early once everything is at rest: a still tower stays still.
+    if (job.i % SIM.restCheck === 0 && job.bodies.every(atRest)) {
+      job.done = true;
+      return used;
+    }
   }
+  if (job.i >= job.steps) job.done = true;
+  return used;
+}
+
+function simPenalty(board, { bodies, start }) {
   const floor = board.platformTop - SIM.lostDrop;
   let penalty = 0;
   bodies.forEach((b, i) => {
@@ -345,27 +397,44 @@ export function planPlacement(board, opts = {}) {
   return search.best;
 }
 
-// Incremental planner: heuristic ranking now, then one physics replay per
-// stepSearch call, so a Bot spreads the cost over several frames.
+// Incremental planner: heuristic ranking now, then physics replays spread
+// over stepSearch calls (bounded by a step budget), so a Bot spreads the cost
+// over several frames.
 function startSearch(board, opts) {
   const piece = board.active;
   if (!piece || !piece.body) return null;
   const ranked = evaluatePlacements(board, opts).sort((a, b) => b.score - a.score);
   if (!ranked.length) {
-    return { piece, pending: [], best: { x: piece.body.getPosition().x, y: null, rotations: 0, score: -Infinity, risk: 0 } };
+    return { piece, pending: [], job: null, best: { x: piece.body.getPosition().x, y: null, rotations: 0, score: -Infinity, risk: 0 } };
   }
   const pending = opts.simulate === false ? [] : ranked.slice(0, SIM.candidates);
-  return { piece, angle0: piece.body.getAngle(), pending, simulated: false, best: toPlan(ranked[0], 0) };
+  return { piece, angle0: piece.body.getAngle(), pending, job: null, simulated: false, best: toPlan(ranked[0], 0) };
 }
 
-// Replays the next pending candidate; false once nothing is left.
-function stepSearch(board, search) {
-  const c = search.pending.shift();
-  if (!c) return false;
-  const risk = simulatePenalty(board, search.piece, c, search.angle0);
-  if (!search.simulated || c.score - risk > search.best.score) search.best = toPlan(c, risk);
-  search.simulated = true;
-  return search.pending.length > 0;
+// Advances the replays by at most `budget` physics steps; false once nothing
+// is left. Candidates come sorted by heuristic score and the penalty is never
+// negative, so once a candidate's score cannot beat the best plan, neither can
+// any later one: they are skipped without changing the result.
+function stepSearch(board, search, budget = Infinity) {
+  while (budget > 0) {
+    if (!search.job) {
+      const c = search.pending.shift();
+      if (!c) return false;
+      if (search.simulated && c.score <= search.best.score) {
+        search.pending.length = 0;
+        return false;
+      }
+      search.job = startSim(board, search.piece, c, search.angle0);
+    }
+    budget -= runSim(search.job, budget);
+    if (!search.job.done) return true;
+    const { c } = search.job;
+    const risk = simPenalty(board, search.job);
+    search.job = null;
+    if (!search.simulated || c.score - risk > search.best.score) search.best = toPlan(c, risk);
+    search.simulated = true;
+  }
+  return !!search.job || search.pending.length > 0;
 }
 
 function toPlan(c, risk) {
@@ -400,10 +469,10 @@ export class Bot {
     this.plan = null;
   }
 
-  // One physics replay per frame; the plan is fixed once the search is done.
-  // The reaction delay keeps running meanwhile, so the bot is not slower.
+  // A bounded slice of physics replay per frame; the plan is fixed once the
+  // search is done. The reaction delay keeps running meanwhile.
   _refine() {
-    if (this.search && stepSearch(this.board, this.search)) return;
+    if (this.search && stepSearch(this.board, this.search, SIM.stepsPerFrame)) return;
     const plan = (this.search && this.search.best) || { x: 0, rotations: 0, score: 0 };
     this.search = null;
     if (this.level === 'easy' && this.rand() < EASY_ERROR_CHANCE) {

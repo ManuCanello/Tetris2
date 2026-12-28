@@ -82,9 +82,9 @@ describe('game layout (S48, S49, S51)', () => {
     expect(isSoloLayout([], null)).toBe(true);
   });
 
-  it('magic cards go to the button bar on touch screens and stay at the top of the well on desktop (S51, L66)', async () => {
+  it('magic cards stay at the top of the well on desktop and touch screens (L66, S52)', async () => {
     const { magicSlot } = await import('../client/src/ui/layout.js');
-    expect(magicSlot({ touch: true })).toBe('bar');
+    expect(magicSlot({ touch: true })).toBe('well');
     expect(magicSlot({ touch: false })).toBe('well');
   });
 
@@ -128,5 +128,28 @@ describe('game layout (S48, S49, S51)', () => {
     const L = classicWellLayout({ width: 1256, height: 776, margin: 4 });
     expect(L.cell).toBe(Math.floor((776 - 8) / 21));
     expect(L.x + L.w / 2).toBeCloseTo(628, 0);
+  });
+});
+
+describe('rivalTagInfo survival lives (S54)', () => {
+  it('Survival: the tile carries the rival lives out of the max (hearts)', () => {
+    setLang('en');
+    expect(rivalTagInfo(rival({ lives: 2, maxLives: 3 }), 'survival')).toMatchObject({
+      label: '', value: '4.3', lives: { current: 2, max: 3 },
+    });
+    expect(rivalTagInfo(rival({ status: 'out', lives: 0, maxLives: 3 }), 'survival')).toMatchObject({
+      state: 'out', lives: { current: 0, max: 3 },
+    });
+  });
+
+  it('Survival: a remote rival whose lives arrived without maxLives keeps a max of at least its lives', () => {
+    expect(rivalTagInfo(rival({ lives: 3 }), 'survival').lives).toEqual({ current: 3, max: 3 });
+  });
+
+  it('no lives on the tile outside Survival or without lives data', () => {
+    for (const mode of ['race', 'puzzle', 'classic']) {
+      expect(rivalTagInfo(rival({ lives: null, maxLives: null }), mode).lives).toBeNull();
+    }
+    expect(rivalTagInfo(rival(), 'survival').lives).toBeNull();
   });
 });

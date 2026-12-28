@@ -21,13 +21,32 @@ export const LINE_POINTS = [0, 40, 100, 300, 1200];
 export const LINES_PER_LEVEL = 10;
 export const SOFT_DROP_INTERVAL = 1 / 30; // seconds per row while soft dropping
 export const SPAWN_DELAY = 0.1; // seconds between a lock and the next spawn
-// Line clears (S50): like the NES line-clear delay, the next spawn waits this
-// much longer so the break animation (flash, burst, collapse) plays before the
-// next piece appears. The collapse itself is applied at once (scoring and bots
-// see the final grid); the renderer animates it from snapshot.clears.
-export const CLEAR_DELAY = 0.15;
-// Lifetime of a clear entry in snapshot.clears (the fragments outlive the pause).
-export const CLEAR_ANIM = 0.5;
+// NES line clear (S55): the cleared rows are erased from the centre outwards,
+// two columns per step (4 frames each), in 5 steps; then the stack drops.
+export const CLEAR_STEP = 4 / 60;
+export const CLEAR_STEPS = 5;
+export const CLEAR_ERASE = CLEAR_STEPS * CLEAR_STEP;
+// Like the NES line-clear delay, the next spawn waits this much longer so the
+// erase finishes before the next piece appears. The collapse itself is applied
+// at once (scoring and bots see the final grid); the renderer shows the rows at
+// their pre-clear height until the erase ends, from snapshot.clears.
+export const CLEAR_DELAY = CLEAR_ERASE;
+// Lifetime of a clear entry in snapshot.clears: until the next spawn.
+export const CLEAR_ANIM = CLEAR_DELAY + SPAWN_DELAY;
+
+// Columns of a cleared row already erased `age` seconds after the clear (S55):
+// the centre pair at once, then one more pair on each side every CLEAR_STEP.
+export function erasedColumns(age, cols = COLS) {
+  if (!(age >= 0)) return [];
+  const pairs = Math.min(CLEAR_STEPS, Math.floor(age / CLEAR_STEP + 1e-9) + 1);
+  const half = cols / 2;
+  const out = [];
+  for (let c = 0; c < cols; c++) {
+    const d = c < half ? half - 1 - c : c - half; // 0 for the centre pair
+    if (d < pairs) out.push(c);
+  }
+  return out;
+}
 // NES frames per row (60 fps) by level; 29+ is the "kill screen" speed.
 const NES_FRAMES = [48, 43, 38, 33, 28, 23, 18, 13, 8, 6, 5, 5, 5, 4, 4, 4, 3, 3, 3,
   2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1];
@@ -205,7 +224,7 @@ export class ClassicBoard {
       // Rows y-up ascending with their cells, before they are removed (S50).
       const rows = full.map((r) => ROWS - 1 - r).reverse();
       const cells = full.map((r) => this.grid[r].map((k) => k || '.').join('')).reverse();
-      this.clears.push({ id: ++this.clearCount, rows, cells, age: 0 });
+      this.clears.push({ id: ++this.clearCount, rows, cells, age: 0, tetris: full.length === 4 });
       this.grid = this.grid.filter((_, r) => !full.includes(r));
       while (this.grid.length < ROWS) this.grid.unshift(Array(COLS).fill(null));
       // Points use the level the lines were cleared on (NES).
@@ -266,6 +285,16 @@ export class ClassicBoard {
     return true;
   }
 
+  // Ghost piece (S56): cells (col, row y-up) where the active piece would land
+  // on a hard drop; [] without an active piece.
+  ghostCells() {
+    const a = this.active;
+    if (!a) return [];
+    let y = a.y;
+    while (this._fits(a.kind, a.rot, a.x, y + 1)) y++;
+    return this._cells(a.kind, a.rot, a.x, y).map(([c, r]) => [c, ROWS - 1 - r]);
+  }
+
   // Replace the stack with `rows` (strings, row 0 = bottom, '.' = empty, any
   // other character = a filled cell of that kind). Scripted setups and tests.
   load(rows) {
@@ -290,6 +319,7 @@ export class ClassicBoard {
       active: a
         ? { kind: a.kind, cells: this._cells(a.kind, a.rot, a.x, a.y).map(([c, r]) => [c, ROWS - 1 - r]) }
         : null,
+      ghost: a ? { kind: a.kind, cells: this.ghostCells() } : null,
       nextKind: this.nextKind,
       score: this.score,
       lines: this.lines,
@@ -299,6 +329,7 @@ export class ClassicBoard {
       // Line clears still animating (S50): rows y-up before the collapse.
       clears: this.clears.map((c) => ({
         id: c.id, rows: c.rows.slice(), cells: c.cells.slice(), age: Math.round(c.age * 1000) / 1000, duration: CLEAR_ANIM,
+        erase: CLEAR_ERASE, tetris: !!c.tetris,
       })),
     };
   }

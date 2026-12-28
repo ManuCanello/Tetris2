@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   ClassicBoard, COLS, ROWS, LINE_POINTS, fallInterval, DT, CLEAR_ANIM, CLEAR_DELAY, SPAWN_DELAY, preClearRow,
+  CLEAR_STEP, CLEAR_STEPS, CLEAR_ERASE, erasedColumns,
 } from '../client/src/game/classic.js';
 import { ClassicBot } from '../client/src/game/classicBot.js';
 import { REACTION } from '../client/src/game/bot.js';
@@ -137,18 +138,18 @@ describe('NES scoring (S47.2)', () => {
     const b = new ClassicBoard({ draw: always('I') });
     b.load(wellRows(4));
     dropIRight(b);
-    run(b, 0.3);
+    run(b, SPAWN_DELAY + CLEAR_DELAY); // wait out the NES clear (S55)
     b.load(wellRows(4));
     dropIRight(b);
     expect(b.lines).toBe(8);
     expect(b.level).toBe(0);
-    run(b, 0.3);
+    run(b, SPAWN_DELAY + CLEAR_DELAY); // wait out the NES clear (S55)
     b.load(wellRows(2));
     dropIRight(b); // 2 lines scored at level 0, then level 1
     expect(b.score).toBe(1200 + 1200 + 100);
     expect(b.lines).toBe(10);
     expect(b.level).toBe(1);
-    run(b, 0.3);
+    run(b, SPAWN_DELAY + CLEAR_DELAY); // wait out the NES clear (S55)
     b.load(wellRows(4));
     dropIRight(b);
     expect(b.score).toBe(2500 + 1200 * 2);
@@ -263,5 +264,74 @@ describe('line-clear animation state (S50)', () => {
     expect(preClearRow(1, [1, 3])).toBe(2);
     expect(preClearRow(2, [1, 3])).toBe(4);
     expect(preClearRow(5, [])).toBe(5);
+  });
+});
+
+describe('NES line clear (S55)', () => {
+  it('erases the cleared rows from the centre outwards, two columns per step, in 5 steps', () => {
+    expect(CLEAR_STEPS).toBe(5);
+    expect(CLEAR_ERASE).toBeCloseTo(CLEAR_STEPS * CLEAR_STEP, 9);
+    expect(erasedColumns(0)).toEqual([4, 5]);
+    expect(erasedColumns(CLEAR_STEP * 0.99)).toEqual([4, 5]);
+    expect(erasedColumns(CLEAR_STEP)).toEqual([3, 4, 5, 6]);
+    expect(erasedColumns(CLEAR_STEP * 2)).toEqual([2, 3, 4, 5, 6, 7]);
+    expect(erasedColumns(CLEAR_STEP * 3)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(erasedColumns(CLEAR_STEP * 4)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    expect(erasedColumns(CLEAR_ERASE + 1)).toHaveLength(COLS);
+    expect(erasedColumns(-1)).toEqual([]);
+  });
+
+  it('the next piece spawns only after the erase finished (NES), scoring unchanged', () => {
+    expect(CLEAR_DELAY).toBeGreaterThanOrEqual(CLEAR_ERASE - 1e-9);
+    const b = new ClassicBoard({ draw: always('I') });
+    b.load(wellRows(1));
+    dropIRight(b);
+    expect(b.score).toBe(40);
+    run(b, CLEAR_ERASE);
+    expect(b.active).toBeNull();
+    run(b, SPAWN_DELAY + CLEAR_DELAY - CLEAR_ERASE + 2 * DT);
+    expect(b.active).not.toBeNull();
+  });
+
+  it('the clear entry lasts until the spawn and flags a 4-line Tetris for the screen flash', () => {
+    expect(CLEAR_ANIM).toBeGreaterThanOrEqual(CLEAR_ERASE);
+    const t = new ClassicBoard({ draw: always('I') });
+    t.load(wellRows(4));
+    dropIRight(t);
+    expect(t.snapshot().clears[0]).toMatchObject({ rows: [0, 1, 2, 3], tetris: true, erase: CLEAR_ERASE });
+    const s = new ClassicBoard({ draw: always('I') });
+    s.load(wellRows(2));
+    dropIRight(s);
+    expect(s.snapshot().clears[0]).toMatchObject({ rows: [0, 1], tetris: false });
+  });
+});
+
+describe('ghost piece (S56)', () => {
+  it('shows the active piece at the row a hard drop would land on', () => {
+    const b = new ClassicBoard({ draw: always('O') });
+    run(b, DT);
+    const s = b.snapshot();
+    expect(s.ghost.kind).toBe('O');
+    const xs = (cells) => cells.map(([x]) => x).sort();
+    expect(xs(s.ghost.cells)).toEqual(xs(s.active.cells));
+    expect(s.ghost.cells.map(([, y]) => y).sort()).toEqual([0, 0, 1, 1]);
+    const ghost = s.ghost.cells.map(([x, y]) => `${x},${y}`).sort();
+    b.hardDrop();
+    const landed = [];
+    b.snapshot().grid.forEach((row, y) => [...row].forEach((k, x) => { if (k !== '.') landed.push(`${x},${y}`); }));
+    expect(landed.sort()).toEqual(ghost);
+  });
+
+  it('lands on the stack and follows moves; no active piece means no ghost', () => {
+    const b = new ClassicBoard({ draw: always('O') });
+    b.load(['ZZZZZZZZ..', 'ZZZZZZZZ..', 'ZZZ.......']);
+    expect(b.snapshot().ghost).toBeNull();
+    run(b, DT);
+    expect(Math.min(...b.snapshot().ghost.cells.map(([, y]) => y))).toBe(2);
+    while (b.move(1));
+    const g = b.snapshot().ghost.cells;
+    expect(g.map(([x]) => x).sort()).toEqual([8, 8, 9, 9]);
+    expect(Math.min(...g.map(([, y]) => y))).toBe(0);
+    expect(b.ghostCells().length).toBe(4);
   });
 });

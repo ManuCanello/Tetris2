@@ -151,6 +151,11 @@ input:focus { border-color: var(--blue-light); }
 .rival .tag .h { color: var(--white); font-weight: 400; white-space: nowrap; }
 .rival .tag .unit { color: var(--grey); }
 .rival .tag .unit:empty { display: none; }
+/* Survival: the rival's lives as hearts (S54). */
+.rival .tag .lives { display: flex; gap: 2px; white-space: nowrap; }
+.rival .tag .lives:empty { display: none; }
+.rival .tag .lives .full { color: var(--red); }
+.rival .tag .lives .empty { color: var(--grey-dark); }
 .rival.out canvas { filter: grayscale(1) brightness(0.5); }
 /* Finished / out badge on each rival tile (S45). */
 .rival .badge {
@@ -184,7 +189,7 @@ input:focus { border-color: var(--blue-light); }
 .icon-btn { pointer-events: auto; width: 40px; height: 40px; padding: 0; flex: none; }
 
 .magic {
-  /* Desktop: magic offer at the top of the well (S26, L66); touch screens move it to the button bar (S51). */
+  /* Magic offer at the top of the well (S26, L66); touch screens stack the cards (S52). */
   position: absolute; left: 50%; top: 12px; transform: translateX(-50%);
   display: flex; flex-direction: column; align-items: center; gap: 8px;
   animation: pop 0.2s steps(3);
@@ -199,18 +204,17 @@ input:focus { border-color: var(--blue-light); }
 .hud .magic-cards { flex-direction: column; gap: 6px; align-items: stretch; }
 .hud .spell { min-width: 0; padding: 8px; font-size: 8px; }
 @keyframes pop-h { from { transform: scale(0.6); } to { transform: scale(1); } }
-/* Touch screens: the offer is the last item of the button bar, cards stacked
-   vertically at the bottom-right (S46), outside the play area (S51). */
-.touch-controls .magic {
-  position: static; transform: none; flex: none; gap: 0; align-items: stretch; animation: none;
+/* Touch screens: the offer stays at the top centre of the well like desktop,
+   with narrow cards one under the other (S52), between the HUD column (left)
+   and the next piece (right). */
+.touch .magic { top: 8px; gap: 4px; z-index: 3; }
+.touch .magic-title { font-size: 8px; text-shadow: 1px 1px 0 var(--red); }
+.touch .magic-cards { flex-direction: column; gap: 4px; align-items: stretch; }
+.touch .magic .spell {
+  min-width: 0; width: 104px; padding: 5px 6px; gap: 2px; font-size: 8px; line-height: 1.3;
 }
-.touch-controls .magic-title { display: none; }
-.touch-controls .magic-cards { flex-direction: column; gap: 4px; height: 64px; }
-.touch-controls .magic .spell {
-  flex: 1; height: auto; min-width: 0; width: 104px; padding: 2px 4px; gap: 0;
-  font: inherit; font-size: 7px; justify-content: center;
-}
-.touch-controls .magic .spell small, .touch-controls .magic .spell kbd { display: none; }
+.touch .magic .spell small { font-size: 6px; }
+.touch .magic .spell kbd { display: none; }
 .magic-title { color: var(--gold); font-size: 11px; text-shadow: 2px 2px 0 var(--red); }
 .magic-cards { display: flex; gap: 10px; }
 .spell { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 12px; min-width: 128px; font-size: 10px; }
@@ -263,17 +267,19 @@ input:focus { border-color: var(--blue-light); }
     position: absolute; z-index: 2;
     /* Below the top-right next piece (8 px inset + 112 px canvas + gap), S24. */
     top: calc(var(--frame) + 8px + 112px + 6px); right: calc(var(--frame) + 6px);
-    flex-direction: column; gap: 4px; width: 46px;
-    opacity: 0.55; pointer-events: none;
+    flex-direction: column; gap: 4px; width: 58px;
+    opacity: 0.6; pointer-events: none;
   }
-  .rival { flex: none; height: 70px; box-shadow: 0 0 0 1px var(--blue-dark), 0 0 0 2px var(--white); }
-  .rival .tag { left: 0; right: 0; top: auto; bottom: 0; padding: 1px 2px; border: 0; font-size: 5px; background: rgba(0, 0, 0, 0.7); }
+  .rival { flex: none; height: 84px; box-shadow: 0 0 0 1px var(--blue-dark), 0 0 0 2px var(--white); }
+  /* Readable data (S53): 7 px text instead of 5 px. */
+  .rival .tag { left: 0; right: 0; top: auto; bottom: 0; padding: 2px 3px; border: 0; font-size: 7px; line-height: 1.25; background: rgba(0, 0, 0, 0.75); }
   .rival .tag { flex-direction: column; gap: 1px; }
   .rival .tag .name { overflow: hidden; white-space: nowrap; text-overflow: clip; }
-  /* Tiny state badge across the top of the tile: check = finished, cross = out (S45). */
+  .rival .tag .lives { gap: 1px; font-size: 8px; }
+  /* Small state badge across the top of the tile: check = finished, cross = out (S45). */
   .rival .badge {
-    left: 0; right: 0; top: 0; transform: none; padding: 1px 2px; border: 0;
-    font-size: 5px; overflow: hidden; text-overflow: clip; text-align: center;
+    left: 0; right: 0; top: 0; transform: none; padding: 2px 3px; border: 0;
+    font-size: 7px; overflow: hidden; text-overflow: clip; text-align: center;
   }
   .rival.finished .badge { background: #00a800; color: var(--white); }
   .rival.out .badge { background: var(--red); color: var(--white); }
@@ -295,6 +301,6 @@ input:focus { border-color: var(--blue-light); }
     display: block; flex: none; width: 48px; font: inherit; font-size: 18px; font-family: system-ui, sans-serif;
     color: var(--white); background: var(--black); border: 4px solid var(--grey-dark); cursor: pointer;
   }
-  /* Magic offer: bottom-right of the button bar on touch screens (S46, S51),
-     in the HUD column otherwise; see the .touch-controls .magic rules. */
+  /* Magic offer: top centre of the well, cards stacked on touch screens (S52);
+     see the .touch .magic rules. */
 }

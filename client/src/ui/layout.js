@@ -6,9 +6,9 @@ export function isSoloLayout(players, local) {
   return !(players || []).some((p) => p && p !== local);
 }
 
-// Where the magic offer cards live: touch screens put them at the right end of
-// the button bar, stacked vertically (bottom-right, S46, S51); desktop keeps the
-// original placement at the top of the well (S26, L66).
-export function magicSlot({ touch }) {
-  return touch ? 'bar' : 'well';
+// Where the magic offer cards live: at the top of the well everywhere (S26,
+// L66); touch screens stack the cards vertically there via CSS (S52, which
+// supersedes the S46 button-bar placement).
+export function magicSlot() {
+  return 'well';
 }

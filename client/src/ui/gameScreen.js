@@ -99,23 +99,25 @@ export class GameScreen {
       if (p === this.match.local) continue;
       const el = document.createElement('div');
       el.className = 'rival';
-      // Tag: name + value (height, or block score in Puzzle, S44); badge: finished/out (S45).
+      // Tag: name + value (height, or block score in Puzzle, S44) + Survival
+      // hearts (S54); badge: finished/out (S45).
       el.innerHTML = `<canvas class="pixel"></canvas><div class="tag"><span class="name"></span>` +
-        `<b class="h"><span class="unit"></span> <span class="val"></span></b></div><div class="badge hidden"></div>`;
+        `<b class="h"><span class="unit"></span> <span class="val"></span></b><span class="lives"></span></div>` +
+        `<div class="badge hidden"></div>`;
       el.querySelector('.name').textContent = p.name;
       box.appendChild(el);
       this.rivalViews.set(p.id, { el, view: new BoardView(el.querySelector('canvas'), RIVAL_VIEW) });
     }
   }
 
-  // Magic cards never cover the play area (S51): touch screens put them in the
-  // button bar (bottom-right, stacked, S46), others in the HUD column (top-left,
-  // under the stats, S26). Moved after the constructor bound their buttons.
+  // Magic cards sit at the top of the well on every screen (S26, L66, S52);
+  // touch screens stack them vertically there (CSS). Kept as a hook so the
+  // offer always lives in its original parent.
   placeMagic() {
     const slot = magicSlot({ touch: document.body.classList.contains('touch') });
     const box = $('magic');
     this.magicHome ??= box.parentElement; // original spot at the top of the well (S26)
-    const parent = slot === 'bar' ? $('touch-controls') : this.magicHome;
+    const parent = slot === 'well' ? this.magicHome : null;
     if (parent && box.parentElement !== parent) parent.appendChild(box);
   }
 
@@ -199,7 +201,8 @@ export class GameScreen {
 
   updateRivalTag(rv, p) {
     const info = rivalTagInfo(p, this.match.mode);
-    const key = `${info.label}|${info.value}|${info.state}|${info.stateText}`;
+    const lives = info.lives;
+    const key = `${info.label}|${info.value}|${info.state}|${info.stateText}|${lives ? `${lives.current}/${lives.max}` : ''}`;
     if (rv.key === key) return;
     rv.key = key;
     rv.el.querySelector('.unit').textContent = info.label;
@@ -209,6 +212,15 @@ export class GameScreen {
     const badge = rv.el.querySelector('.badge');
     badge.textContent = info.state === 'finished' ? `✓ ${info.stateText}` : info.state === 'out' ? `✕ ${info.stateText}` : '';
     badge.classList.toggle('hidden', info.state === 'playing');
+    // Survival hearts (S54): full = lives left, empty = lost.
+    const hearts = rv.el.querySelector('.lives');
+    hearts.innerHTML = '';
+    for (let i = 0; lives && i < lives.max; i++) {
+      const s = document.createElement('span');
+      s.className = i < lives.current ? 'full' : 'empty';
+      s.textContent = '♥';
+      hearts.appendChild(s);
+    }
   }
 
   updateMagic() {

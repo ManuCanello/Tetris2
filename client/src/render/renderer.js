@@ -3,16 +3,13 @@
 import { PPB, NES, tile, frame, initSprites, SPRITES, drawText } from './pixel.js';
 import { SHAPES, centeredCells } from '../game/pieces.js';
 import { BLOCK_SKIN } from '../game/board.js';
-import { preClearRow, SPAWN_DELAY as CLASSIC_SPAWN_DELAY, CLEAR_DELAY } from '../game/classic.js';
+import { preClearRow, CLEAR_ERASE, CLEAR_STEP, erasedColumns } from '../game/classic.js';
 import { classicWellLayout } from './classicLayout.js';
 
-// Classic line-clear animation timeline (S50), seconds since the clear:
-// whole rows flash white, then cells burst into fragments from the centre out
-// (NES wipe), then the rows above fall into place before the next spawn.
-const CLEAR_FLASH = 0.05;
-const CLEAR_WIPE = 0.1;
-const COLLAPSE_START = 0.16;
-const COLLAPSE_END = CLASSIC_SPAWN_DELAY + CLEAR_DELAY;
+// Classic NES line clear (S55): cleared rows are erased from the centre out, two
+// columns per step (erasedColumns), the stack above keeps its pre-clear height
+// until the erase ends and then drops at once; a 4-line Tetris flashes the
+// screen white on alternate steps while the erase runs.
 
 // Mirrors SPAWN_GAP in game/board.js (pieces spawn this far above the tower top).
 const SPAWN_ABOVE_TOWER = 9;
@@ -119,7 +116,14 @@ export class BoardView {
     const BH = this.canvas.height;
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.imageSmoothingEnabled = false;
-    g.fillStyle = '#000';
+    const clears = (Array.isArray(snap.clears) ? snap.clears : []).filter((cl) => Array.isArray(cl?.rows) && Array.isArray(cl.cells));
+    const eraseOf = (cl) => (Number.isFinite(cl.erase) ? cl.erase : CLEAR_ERASE);
+    // Clears still erasing; the newest one keeps the stack at its pre-clear rows.
+    const erasing = clears.filter((cl) => cl.age < eraseOf(cl));
+    const cur = erasing[erasing.length - 1] || null;
+    const tetris = erasing.find((cl) => cl.tetris);
+    const flash = !!tetris && Math.floor(tetris.age / CLEAR_STEP + 1e-6) % 2 === 0;
+    g.fillStyle = flash ? '#fcfcfc' : '#000';
     g.fillRect(0, 0, BW, BH);
     const cw = this.canvas.clientWidth || 320;
     const s = BW / cw; // backing pixels per CSS pixel
@@ -140,15 +144,9 @@ export class BoardView {
     g.restore();
     g.fillStyle = '#fcfcfc';
     g.fillRect(x0 - k, y0 - k, ww + 2 * k, wh + 2 * k);
-    g.fillStyle = '#000';
+    g.fillStyle = flash ? '#fcfcfc' : '#000';
     g.fillRect(x0, y0, ww, wh);
 
-    const clears = (Array.isArray(snap.clears) ? snap.clears : []).filter((cl) => Array.isArray(cl?.rows) && Array.isArray(cl.cells));
-    // The newest clear still collapsing: stack rows are drawn at their pre-clear
-    // height and fall into place between COLLAPSE_START and COLLAPSE_END.
-    const cur = clears.filter((cl) => cl.age < COLLAPSE_END).pop();
-    const p = cur ? Math.min(1, Math.max(0, (cur.age - COLLAPSE_START) / (COLLAPSE_END - COLLAPSE_START))) : 1;
-    const fall = p * p; // accelerating, like gravity
     const rowY = (row) => y0 + (rows - 1 - row) * c;
     g.save();
     g.beginPath();
@@ -161,35 +159,52 @@ export class BoardView {
     const grid = Array.isArray(snap.grid) ? snap.grid : [];
     grid.forEach((line, row) => {
       if (typeof line !== 'string') return;
-      const pre = cur ? preClearRow(row, cur.rows) : row;
-      const shown = pre + (row - pre) * fall;
+      const shown = cur ? preClearRow(row, cur.rows) : row;
       for (let col = 0; col < cols && col < line.length; col++) {
         if (line[col] !== '.' && shown < rows) cell(line[col], col, shown);
       }
     });
-    // Cleared rows: white flash, then a blinking wipe from the centre outwards.
-    for (const cl of clears) {
+    // Cleared rows while erasing: the cells not yet erased (centre outwards).
+    for (const cl of erasing) {
+      const gone = new Set(erasedColumns(cl.age, cols));
       cl.rows.forEach((row, i) => {
         const line = String(cl.cells[i] || '');
         for (let col = 0; col < cols; col++) {
-          if (cl.age >= this._burstAt(col, cols)) continue;
-          const white = cl.age < CLEAR_FLASH || Math.floor(cl.age / 0.03) % 2 === 0;
-          if (white) {
-            g.fillStyle = '#fcfcfc';
-            g.fillRect(x0 + col * c, rowY(row), c, c);
-          } else if (line[col] && line[col] !== '.') cell(line[col], col, row);
+          if (!gone.has(col) && line[col] && line[col] !== '.') cell(line[col], col, row);
         }
       });
     }
+    // Ghost piece (S56): dim copy with an outline where a hard drop lands.
+    const gh = snap.ghost;
+    if (gh && Array.isArray(gh.cells)) this._ghost(gh, { x0, c, cols, rows, rowY });
     const a = snap.active;
     if (a && Array.isArray(a.cells)) for (const [col, row] of a.cells) cell(a.kind, col, row);
     g.restore();
-    // Fragments fly out of the well (not clipped).
-    for (const cl of clears) this._clearBurst(cl, { x0, y0, c, cols, rows });
     if (overlay.dead) {
       g.fillStyle = 'rgba(0,0,0,0.65)';
       g.fillRect(x0, y0, ww, wh);
     }
+  }
+
+  // Ghost cells: the piece tile at low alpha plus a 1-device-pixel-ish outline
+  // in the piece's light colour (S56).
+  _ghost(gh, { x0, c, cols, rows, rowY }) {
+    const g = this.ctx;
+    const kind = NES[gh.kind] ? gh.kind : 'X';
+    const line = Math.max(1, Math.round(c / 12));
+    g.save();
+    for (const [col, row] of gh.cells) {
+      if (col < 0 || col >= cols || row < 0 || row >= rows) continue;
+      const x = x0 + col * c;
+      const y = Math.round(rowY(row));
+      g.globalAlpha = 0.22;
+      g.drawImage(tile(kind), x, y, c, c);
+      g.globalAlpha = 0.85;
+      g.strokeStyle = NES[kind][1] || '#fcfcfc';
+      g.lineWidth = line;
+      g.strokeRect(x + line / 2, y + line / 2, c - line, c - line);
+    }
+    g.restore();
   }
 
   // CSS-pixel rects the classic well avoids: the ones GameScreen measured, or
@@ -200,51 +215,6 @@ export class BoardView {
     const ch = this.canvas.clientHeight || 480;
     if (this.hudTop > 0 && ch > cw * 1.3) return [{ left: 0, top: 0, right: cw, bottom: this.hudTop }];
     return [];
-  }
-
-  // Seconds after a clear when the cell in `col` bursts (centre first, NES wipe).
-  _burstAt(col, cols) {
-    const half = (cols - 1) / 2;
-    return CLEAR_FLASH + (Math.abs(col - half) / half) * CLEAR_WIPE;
-  }
-
-  // Line-clear burst (S50): every cleared cell breaks into 3x3 pixel fragments
-  // that fly outwards and up, fall back under gravity, shrink and fade. Motion is
-  // derived from the clear id and indices, so it is stable across frames.
-  _clearBurst(cl, { x0, y0, c, cols, rows }) {
-    const g = this.ctx;
-    const n = 3;
-    const fs = c / n;
-    const id = Number(cl.id) || 0;
-    const duration = cl.duration || 0.5;
-    cl.rows.forEach((row, i) => {
-      const line = String(cl.cells[i] || '');
-      for (let col = 0; col < cols; col++) {
-        const tb = this._burstAt(col, cols);
-        const u = cl.age - tb;
-        if (u < 0) continue;
-        const life = Math.min(1, u / Math.max(0.05, duration - tb));
-        if (life >= 1) continue;
-        const kind = NES[line[col]] ? line[col] : 'X';
-        const pal = NES[kind];
-        g.globalAlpha = Math.max(0, 1 - life * life);
-        for (let fi = 0; fi < n; fi++) {
-          for (let fj = 0; fj < n; fj++) {
-            const h = hash(id * 977 + row * 131 + col * 17 + fi * 5 + fj);
-            const fx = col + (fi + 0.5) / n; // cells, from the well's left edge
-            const fy = rows - 1 - row + (fj + 0.5) / n; // cells, from its top
-            const vx = (fx - cols / 2) * 1.4 + (h - 0.5) * 8; // cells / s
-            const vy = -(4 + hash(h * 977) * 7);
-            const px = x0 + (fx + vx * u) * c;
-            const py = y0 + (fy + vy * u + 20 * u * u) * c;
-            const size = Math.max(1, Math.round(fs * (1 - 0.5 * life)));
-            g.fillStyle = life < 0.25 ? '#fcfcfc' : pal[(fi + fj) % 3];
-            g.fillRect(Math.round(px - size / 2), Math.round(py - size / 2), size, size);
-          }
-        }
-      }
-    });
-    g.globalAlpha = 1;
   }
 
   _line(y, color, label) {

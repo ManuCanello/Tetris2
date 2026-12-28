@@ -307,6 +307,60 @@ describe('Ivy glue (S27)', () => {
     for (let i = 0; i < 30; i++) board.step(DT);
     expect(weldedTo(ivy, late)).toBe(false);
   });
+
+  const skinIn = (board, p) => board.snapshot().pieces.find((x) => x.id === p.id).mods.ivyGlued;
+
+  it('a piece that lands on the Ivy piece after the window still wears the ivy skin (S41)', () => {
+    const board = new Board({ seed: 4, platformWidth: 10 });
+    const ivy = dropColumn(board, 0, { ivy: true });
+    for (let i = 0; i < 60 * 3; i++) board.step(DT); // window elapsed
+    const late = dropColumn(board, 0); // touches the Ivy piece from above
+    for (let i = 0; i < 30; i++) board.step(DT);
+    expect(late.state).toBe('placed');
+    expect(skinIn(board, late)).toBe(true);
+    // Physics unchanged (S27, L38): no weld after the window, still dynamic.
+    expect(weldedTo(ivy, late)).toBe(false);
+    expect(late.body.getType()).toBe('dynamic');
+  });
+
+  it('a static (petrified) piece the Ivy piece lands on wears the ivy skin (S41)', () => {
+    const board = new Board({ seed: 4, platformWidth: 10 });
+    const stone = dropColumn(board, 0, { petrify: true });
+    expect(stone.body.getType()).toBe('static');
+    const ivy = dropColumn(board, 0, { ivy: true }); // lands on top of the stone
+    for (let i = 0; i < 10; i++) board.step(DT);
+    expect(ivy.state).toBe('placed');
+    expect(skinIn(board, stone)).toBe(true);
+    expect(stone.body.getType()).toBe('static'); // still anchored, no weld to static
+    expect(weldedTo(ivy, stone)).toBe(false);
+  });
+
+  it('a falling Ivy piece pushed against a block from the side glues it and passes the skin (S33, S36, S41)', () => {
+    const board = new Board({ seed: 4, platformWidth: 10 });
+    const a = dropColumn(board, -1);
+    for (let i = 0; i < 60; i++) board.step(DT);
+    for (let i = 0; i < 200 && !board.active; i++) board.step(DT);
+    const ivy = board.active;
+    board.reshapeActive({ cells: COL, color: 'I' });
+    ivy.mods.ivy = true;
+    // Beside `a`, low enough to overlap it vertically, then pushed into it.
+    ivy.body.setPosition({ x: 0.5, y: a.body.getPosition().y + 0.5 });
+    board.move(-1); // half-step fits: now aligned beside `a` (skin gap)
+    board.move(-1); // blocked: slides until the shapes touch (S36)
+    for (let i = 0; i < 5 && ivy.state === 'active'; i++) board.step(DT);
+    expect(ivy.state).toBe('placed');
+    expect(weldedTo(ivy, a)).toBe(true);
+    expect(skinIn(board, a)).toBe(true);
+    expect(a.body.getType()).toBe('dynamic');
+  });
+
+  it('pieces that never touch the Ivy piece keep their normal skin', () => {
+    const board = new Board({ seed: 4, platformWidth: 10 });
+    const far = dropColumn(board, -4);
+    dropColumn(board, 3, { ivy: true });
+    for (let i = 0; i < 60 * 2; i++) board.step(DT);
+    expect(skinIn(board, far)).toBeFalsy();
+  });
 });
 
 describe('Puzzle base scenarios (S32)', () => {

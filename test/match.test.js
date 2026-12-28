@@ -980,3 +980,161 @@ describe('online puzzle rival score (S43)', () => {
     expect(ends[0].ranking).toEqual([`1. Ana — ${t('pieces')} 6`, `2. You — ${t('pieces')} 0`]);
   });
 });
+
+describe('classic mode (S47)', () => {
+  const FULL = Array.from({ length: 20 }, () => 'ZZZZ.ZZZZZ'); // no clears, spawn blocked
+  const wellRows = (n) => Array.from({ length: n }, () => 'ZZZZZZZZZ.');
+  const duo = (extra = {}) => new Match({
+    mode: 'classic', seed: 5,
+    players: [{ id: 'me', name: 'You', type: 'local' }, { id: 'b1', name: 'Bot 1', type: 'bot', level: 'easy' }],
+    ...extra,
+  });
+  // A seed whose first piece is an I (same 7-bag as the boards).
+  async function seedStartingWith(kind) {
+    const { createBag, mulberry32 } = await import('../shared/rng.js');
+    const { KINDS } = await import('../client/src/game/pieces.js');
+    for (let s = 1; s < 500; s++) if (createBag(KINDS, mulberry32(s))() === kind) return s;
+    throw new Error('no seed');
+  }
+  // The local player stands the first I up against the right wall over `rows`.
+  function tetrisLocal(m, rows) {
+    m.local.board.load(rows);
+    run(m, DT);
+    expect(m.local.board.active.kind).toBe('I');
+    m.control('rotate');
+    for (let i = 0; i < 6; i++) m.control('right');
+    m.control('drop', true);
+    const ok = runUntil(m, () => m.local.board.lines > 0, 5);
+    m.control('drop', false);
+    return ok;
+  }
+
+  it('plays on classic grid boards (bots too), never offers magic and keeps race on physics (PRESERVE)', () => {
+    const m = duo();
+    expect(m.timeLimit).toBeNull();
+    expect(m.timeLeft()).toBeNull();
+    for (const p of m.players) expect(p.board.classic).toBe(true);
+    run(m, 40);
+    for (const p of m.players) {
+      expect(p.snapshot.classic).toBe(true);
+      expect(m.offerFor(p)).toBeNull();
+      expect(p.score).toBe(p.board.score);
+    }
+    expect(m.players[1].board.pieceCount).toBeGreaterThan(2); // the bot plays
+    const o = m.overlayFor(m.local);
+    expect(o.goalY).toBeUndefined();
+    expect(o.limitY).toBeUndefined();
+    expect(m.over).toBe(false);
+    const race = new Match({ mode: 'race', seed: 5 });
+    run(race, 0.1);
+    expect(race.local.snapshot.classic).toBeUndefined();
+  }, 30000);
+
+  it('untimed: a topped-out player is done; the match ends when everyone topped out (S47.3)', () => {
+    const m = duo();
+    const { ends, toasts } = record(m);
+    m.local.board.load(FULL);
+    run(m, 0.2);
+    expect(m.local.status).toBe('out');
+    expect(m.local.finalScore).toBe(0);
+    expect(m.overlayFor(m.local).dead).toBe(true);
+    expect(toasts.some(([text, , id]) => id === 'me' && text.startsWith(t('toppedOut')))).toBe(true);
+    run(m, 20);
+    expect(m.over).toBe(false);
+    expect(ends).toHaveLength(0);
+    m.players[1].board.load(FULL);
+    expect(runUntil(m, () => m.over, 10)).toBe(true);
+    expect(m.players[1].status).toBe('out');
+    expect(ends).toHaveLength(1);
+    expect(ends[0].ranking).toHaveLength(2);
+    for (const line of ends[0].ranking) expect(line).toContain(`${t('points')} 0`);
+  });
+
+  it('solo untimed ends when the player tops out', () => {
+    const m = new Match({ mode: 'classic', seed: 2 });
+    const { ends } = record(m);
+    m.local.board.load(FULL);
+    run(m, 0.2);
+    expect(m.over).toBe(true);
+    expect(ends).toHaveLength(1);
+    // Solo: the result names the end reason and the points, not a win.
+    expect(ends[0].title).toBe(t('toppedOut'));
+    expect(ends[0].detail).toBe(`${t('points')} 0`);
+    const timed = new Match({ mode: 'classic', seed: 2, timeLimit: 1 });
+    const r = record(timed);
+    run(timed, 1.1);
+    expect(r.ends[0]).toMatchObject({ title: t('timeUp'), detail: `${t('points')} 0` });
+  });
+
+  it('timed: every player still playing is done when the time runs out; winner = most points (S47.3, S47.4)', async () => {
+    const m = duo({ seed: await seedStartingWith('I'), timeLimit: 20 });
+    const { ends } = record(m);
+    expect(tetrisLocal(m, wellRows(4))).toBe(true);
+    expect(m.local.score).toBe(1200);
+    expect(m.timeLeft()).toBeGreaterThan(15);
+    run(m, 10);
+    expect(m.over).toBe(false);
+    expect(runUntil(m, () => m.over, 15)).toBe(true);
+    expect(m.elapsed).toBeGreaterThanOrEqual(20 - 1e-6);
+    expect(m.elapsed).toBeLessThan(20 + 0.1);
+    expect(m.timeLeft()).toBe(0);
+    for (const p of m.players) {
+      expect(p.status).toBe('finished');
+      expect(p.board.frozen).toBe(true);
+    }
+    expect(m.local.finalScore).toBe(1200);
+    expect(ends).toHaveLength(1);
+    expect(ends[0].title).toBe(t('youWin'));
+    expect(ends[0].ranking).toEqual([`1. You — ${t('points')} 1200`, `2. Bot 1 — ${t('points')} 0`]);
+    run(m, 1);
+    expect(ends).toHaveLength(1);
+  }, 30000);
+
+  it('timed: a topped-out player waits while the rival plays until the time is up', () => {
+    const m = duo({ timeLimit: 6 });
+    const { ends } = record(m);
+    m.local.board.load(FULL);
+    run(m, 3);
+    expect(m.local.status).toBe('out');
+    expect(m.over).toBe(false);
+    expect(runUntil(m, () => m.over, 4)).toBe(true);
+    expect(m.players[1].status).toBe('finished');
+    expect(ends).toHaveLength(1);
+  });
+
+  it('timed: the match ends before the time when every player topped out', () => {
+    const m = duo({ timeLimit: 300 });
+    const { ends } = record(m);
+    m.local.board.load(FULL);
+    m.players[1].board.load(FULL);
+    expect(runUntil(m, () => m.over, 5)).toBe(true);
+    expect(m.elapsed).toBeLessThan(5);
+    expect(m.players.map((p) => p.status)).toEqual(['out', 'out']);
+    expect(ends).toHaveLength(1);
+  });
+
+  it('online: state and result carry the points, the end comes from the server', () => {
+    const m = new Match({
+      mode: 'classic', seed: 4, online: true, timeLimit: 120,
+      players: [{ id: 'me', name: 'You', type: 'local' }, { id: 'r1', name: 'Ana', type: 'remote' }],
+    });
+    const { ends } = record(m);
+    const states = [];
+    const results = [];
+    m.on('localState', (s) => states.push(s));
+    m.on('localResult', (r) => results.push(r));
+    run(m, 0.3);
+    expect(states[0]).toMatchObject({ score: 0, lives: null, status: 'playing' });
+    expect(states[0].snap.classic).toBe(true);
+    m.local.board.load(FULL);
+    run(m, 2);
+    // (the piece locked over the loaded stack may clear lines: the points travel as they are)
+    expect(m.local.finalScore).toBe(m.local.board.score);
+    expect(results).toEqual([{ status: 'out', time: m.local.outTime, score: m.local.finalScore }]);
+    expect(ends).toHaveLength(0);
+    m.setRemoteState('r1', { snap: { classic: true, grid: [], height: 3 }, height: 3, status: 'finished', score: 340 });
+    expect(m.players[1].finalScore).toBe(340);
+    m.finishOnline({ winnerId: 'r1', ranking: ['r1', 'me'] });
+    expect(ends[0].ranking).toEqual([`1. Ana — ${t('points')} 340`, `2. You — ${t('points')} ${m.local.finalScore}`]);
+  });
+});

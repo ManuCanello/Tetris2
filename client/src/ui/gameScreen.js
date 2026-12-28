@@ -24,7 +24,8 @@ export class GameScreen {
     this.match = null;
     this.raf = 0;
     this.paused = false;
-    this.mainView = new BoardView($('main-canvas'));
+    // hudTop: on portrait screens the classic well starts below the HUD stack (S47).
+    this.mainView = new BoardView($('main-canvas'), { hudTop: 200 });
     this.rivalViews = new Map();
     this.input = new Input({
       left: () => this.match?.control('left'),
@@ -113,7 +114,24 @@ export class GameScreen {
         drawPreview($('next-canvas'), me.snapshot.nextKind);
       }
     }
-    $('hud-time').textContent = fmtTime(m.elapsed);
+    // Classic timed games count down the time left (S47.3).
+    const left = m.timeLeft?.() ?? null;
+    $('hud-time').textContent = fmtTime(left ?? m.elapsed);
+    const timeKey = left == null ? 'time' : 'timeLeft';
+    const timeLabel = $('hud-time-label');
+    if (timeLabel && timeLabel.dataset.i18n !== timeKey) {
+      timeLabel.dataset.i18n = timeKey; // keeps the language switch working
+      timeLabel.textContent = t(timeKey);
+    }
+    // Classic: points, lines and level instead of the tower height (S47).
+    const classic = m.mode === 'classic';
+    $('hud-height-wrap')?.classList.toggle('hidden', classic);
+    for (const id of ['hud-points-wrap', 'hud-lines-wrap', 'hud-level-wrap']) $(id)?.classList.toggle('hidden', !classic);
+    if (classic && me?.snapshot) {
+      $('hud-points').textContent = String(me.finalScore ?? me.snapshot.score ?? 0);
+      $('hud-lines').textContent = String(me.snapshot.lines ?? 0);
+      $('hud-level').textContent = String(me.snapshot.level ?? 0);
+    }
     // Puzzle: live score (landed - lost pieces).
     const puzzle = m.mode === 'puzzle';
     $('hud-score-wrap').classList.toggle('hidden', !puzzle);

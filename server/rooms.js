@@ -5,6 +5,9 @@ import {
 } from '../shared/protocol.js';
 
 const DEFAULT_NAME = 'Player';
+// Classic timed games: the server ends the room this long after the time limit
+// even if a client never reported (its result may still be in flight).
+export const CLASSIC_GRACE_MS = 5000;
 
 export function createLobby({ now = Date.now, random = Math.random } = {}) {
   const clients = new Map(); // id -> {id, name, send, room, stateTimes[]}
@@ -25,7 +28,7 @@ export function createLobby({ now = Date.now, random = Math.random } = {}) {
 
   function roomView(room) {
     return {
-      t: MSG.ROOM, code: room.code, hostId: room.hostId, mode: room.mode, started: room.started,
+      t: MSG.ROOM, code: room.code, hostId: room.hostId, mode: room.mode, timeLimit: room.timeLimit, started: room.started,
       players: room.players.map((id) => ({ id, name: clients.get(id).name })),
     };
   }
@@ -76,6 +79,21 @@ export function createLobby({ now = Date.now, random = Math.random } = {}) {
     endMatch(room, finished[0] ?? null, ranking);
   }
 
+  // Classic (S47.3/S47.4): ends when every player reported (topped out or out of
+  // time) or left, or once the time limit (plus grace) passed. Ranking by points
+  // desc: reported scores, or the last live score of a player who never reported;
+  // players who left go last, in leave order.
+  function checkClassicEnd(room) {
+    const m = room.match;
+    const done = (id) => m.results.has(id) || m.out.includes(id);
+    const timeUp = m.deadline != null && now() >= m.deadline;
+    if (!timeUp && !m.players.every(done)) return;
+    const left = m.out.filter((id) => !m.results.has(id));
+    const score = (id) => m.results.get(id)?.score ?? m.scores.get(id) ?? 0;
+    const ranked = m.players.filter((id) => !left.includes(id)).sort((a, b) => score(b) - score(a));
+    endMatch(room, ranked[0] ?? null, [...ranked, ...left]);
+  }
+
   function leaveRoom(client) {
     const room = client.room;
     if (!room) return;
@@ -89,6 +107,9 @@ export function createLobby({ now = Date.now, random = Math.random } = {}) {
     } else if (room.started && room.match.mode === 'puzzle' && !room.match.out.includes(client.id)) {
       room.match.out.push(client.id);
       checkPuzzleEnd(room);
+    } else if (room.started && room.match.mode === 'classic' && !room.match.out.includes(client.id)) {
+      room.match.out.push(client.id);
+      checkClassicEnd(room);
     }
     broadcast(room, roomView(room));
   }
@@ -106,7 +127,7 @@ export function createLobby({ now = Date.now, random = Math.random } = {}) {
       if (c.room) broadcast(c.room, roomView(c.room));
     },
     [MSG.CREATE](c) {
-      const room = { code: newCode(), hostId: c.id, mode: 'race', started: false, players: [], match: null };
+      const room = { code: newCode(), hostId: c.id, mode: 'race', timeLimit: null, started: false, players: [], match: null };
       rooms.set(room.code, room);
       joinRoom(c, room);
     },
@@ -122,6 +143,8 @@ export function createLobby({ now = Date.now, random = Math.random } = {}) {
       const room = c.room;
       if (!room || room.hostId !== c.id || room.started) return error(c, ERR.BAD_REQUEST);
       room.mode = m.mode;
+      // The time option only exists in Classic; any other mode clears it.
+      room.timeLimit = m.mode === 'classic' ? m.timeLimit ?? null : null;
       broadcast(room, roomView(room));
     },
     [MSG.START](c) {
@@ -130,10 +153,17 @@ export function createLobby({ now = Date.now, random = Math.random } = {}) {
       room.started = true;
       room.match = {
         mode: room.mode, players: room.players.slice(), out: [], heights: new Map(), results: new Map(),
+        scores: new Map(), deadline: null,
       };
       const seed = Math.floor(random() * 0x100000000) >>> 0;
       const players = room.players.map((id) => ({ id, name: clients.get(id).name }));
-      broadcast(room, { t: MSG.START, seed, mode: room.mode, players });
+      const start = { t: MSG.START, seed, mode: room.mode, players };
+      if (room.mode === 'classic') {
+        // Every client plays with the same end condition (S47.3).
+        start.timeLimit = room.timeLimit;
+        if (room.timeLimit != null) room.match.deadline = now() + room.timeLimit * 1000 + CLASSIC_GRACE_MS;
+      }
+      broadcast(room, start);
       broadcast(room, roomView(room));
     },
     [MSG.STATE](c, m) {
@@ -141,6 +171,11 @@ export function createLobby({ now = Date.now, random = Math.random } = {}) {
       if (!room || !room.started) return;
       if (!allow(c.stateTimes, STATE_RATE_PER_SEC)) return; // silently dropped
       room.match.heights.set(c.id, m.height);
+      if (m.score !== undefined) room.match.scores.set(c.id, m.score);
+      if (room.match.mode === 'classic') {
+        checkClassicEnd(room);
+        if (!room.started) return;
+      }
       const out = { t: MSG.STATE, from: c.id, snap: m.snap, height: m.height, lives: m.lives, status: m.status };
       if (m.score !== undefined) out.score = m.score; // Puzzle live score (S43)
       room.players.forEach((id) => { if (id !== c.id) send(clients.get(id), out); });
@@ -164,6 +199,11 @@ export function createLobby({ now = Date.now, random = Math.random } = {}) {
         if (m.status !== 'finished' || match.results.has(c.id)) return;
         match.results.set(c.id, { score: m.score ?? 0, time: m.time });
         checkPuzzleEnd(room);
+      } else if (match.mode === 'classic') {
+        // Topped out ('out') or out of time ('finished'): either ends that game.
+        if (match.results.has(c.id)) return;
+        match.results.set(c.id, { score: m.score ?? 0, time: m.time });
+        checkClassicEnd(room);
       } else {
         if (m.status !== 'out' || match.out.includes(c.id)) return;
         match.out.push(c.id);

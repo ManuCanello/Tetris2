@@ -3,7 +3,8 @@
 import { t } from './i18n.js';
 import { Net } from './net.js';
 import { Match } from './game/match.js';
-import { MAX_HEIGHT, MAX_LIVES, MAX_NAME, MAX_SCORE } from '../../shared/protocol.js';
+import { bindEndChoice, endConditionText } from './ui/endChoice.js';
+import { MAX_HEIGHT, MAX_LIVES, MAX_NAME, MAX_SCORE, MIN_SCORE } from '../../shared/protocol.js';
 
 export const NAME_KEY = 'tetris2.name';
 
@@ -21,9 +22,13 @@ export function lobbyView(room, myId) {
   const players = (room.players || []).map((p) => ({ id: p.id, name: p.name, host: p.id === room.hostId, you: p.id === myId }));
   let hintKey = 'hostStarts';
   if (isHost) hintKey = players.length < 2 ? 'waitingPlayers' : null;
+  // Classic end condition (S47.3): the host picks it, guests see the choice.
+  const classic = room.mode === 'classic';
+  const timeLimit = classic && Number.isFinite(room.timeLimit) ? room.timeLimit : null;
   return {
     inRoom: true, code: room.code, mode: room.mode, started: !!room.started, isHost, players,
     showModeChoice: isHost, showStart: isHost, hintKey,
+    timeLimit, showTimeChoice: classic && isHost, showTimeInfo: classic && !isHost,
   };
 }
 
@@ -46,7 +51,7 @@ export function toStateMsg({ snap, height, lives, status, score }) {
     lives: lives == null ? null : clamp(lives, 0, MAX_LIVES),
     status,
   };
-  if (score !== undefined) msg.score = Math.round(clamp(score, -MAX_SCORE, MAX_SCORE));
+  if (score !== undefined) msg.score = Math.round(clamp(score, MIN_SCORE, MAX_SCORE));
   return msg;
 }
 
@@ -54,7 +59,10 @@ export function toStateMsg({ snap, height, lives, status, score }) {
 export function createSession({ start, myId, net, MatchClass = Match }) {
   const players = matchPlayers(start.players, myId);
   const names = new Map(players.map((p) => [p.id, p.name]));
-  const match = new MatchClass({ mode: start.mode, seed: start.seed, online: true, players });
+  const opts = { mode: start.mode, seed: start.seed, online: true, players };
+  // Classic: every client uses the end condition from the start message (S47.3).
+  if (start.mode === 'classic') opts.timeLimit = start.timeLimit ?? null;
+  const match = new MatchClass(opts);
   let active = true;
   let ended = false;
   match.on('localState', (s) => {
@@ -65,7 +73,7 @@ export function createSession({ start, myId, net, MatchClass = Match }) {
     if (!active) return;
     const msg = { status: r.status, time: r.time };
     // Puzzle score (landed - lost) may be negative; it travels as-is within the protocol range.
-    if (r.score !== undefined) msg.score = clamp(r.score, -MAX_SCORE, MAX_SCORE);
+    if (r.score !== undefined) msg.score = Math.round(clamp(r.score, MIN_SCORE, MAX_SCORE));
     net.send('result', msg);
   });
   match.on('castRemote', (target, spell) => { if (active) net.send('spell', { target, spell }); });
@@ -111,7 +119,7 @@ export function initOnline({ game, show }) {
     open: $('btn-online'), name: $('in-name'), code: $('in-code'), create: $('btn-create-room'), join: $('btn-join-room'),
     joinForm: $('online-join'), roomBox: $('online-room'), roomCode: $('room-code'), players: $('room-players'),
     modeChoice: $('online-mode-choice'), hint: $('room-hint'), start: $('btn-start-online'), error: $('online-error'),
-    back: $('btn-online-back'),
+    back: $('btn-online-back'), endChoice: $('online-end-choice'), endInfo: $('room-end-info'),
   };
   let net = null;
   let room = null;
@@ -137,6 +145,11 @@ export function initOnline({ game, show }) {
     }
     el.modeChoice.classList.toggle('hidden', !v.showModeChoice);
     el.modeChoice.querySelectorAll('[data-mode]').forEach((b) => b.classList.toggle('selected', b.dataset.mode === v.mode));
+    // Classic end condition (S47.3): the host picks it, guests read it.
+    el.endChoice?.classList.toggle('hidden', !v.showTimeChoice);
+    if (v.showTimeChoice) endChoice?.set(v.timeLimit);
+    el.endInfo?.classList.toggle('hidden', !v.showTimeInfo);
+    if (v.showTimeInfo) el.endInfo.textContent = `${t('endCondition')}: ${endConditionText(v.timeLimit)}`;
     el.start.classList.toggle('hidden', !v.showStart);
     el.hint.classList.toggle('hidden', !v.hintKey);
     if (v.hintKey) {
@@ -243,9 +256,16 @@ export function initOnline({ game, show }) {
   el.create.addEventListener('click', () => enter((n) => n.send('create')));
   el.join.addEventListener('click', join);
   el.code.addEventListener('keydown', (e) => { if (e.key === 'Enter') join(); });
+  const isHost = () => net && room && room.hostId === net.id;
   el.modeChoice.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => {
-    if (net && room && room.hostId === net.id) net.send('mode', { mode: b.dataset.mode });
+    if (!isHost()) return;
+    const mode = b.dataset.mode;
+    // Classic keeps the end condition picked in the lobby.
+    net.send('mode', mode === 'classic' ? { mode, timeLimit: endChoice?.current() ?? null } : { mode });
   }));
+  const endChoice = el.endChoice ? bindEndChoice(el.endChoice, (timeLimit) => {
+    if (isHost() && room.mode === 'classic') net.send('mode', { mode: 'classic', timeLimit });
+  }) : null;
   el.start.addEventListener('click', () => net?.send('start'));
   el.back.addEventListener('click', () => { leave(); show('menu'); });
   render();

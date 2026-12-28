@@ -15,6 +15,14 @@ The full game design lives in [`tetris2.md`](tetris2.md) (Spanish).
     3-2-1 countdown starts; the tower must hold for 3 s to win.
   - **Survival**: 3 lives, every lost block costs one, fall speed rises every 30 s.
     Last player standing wins.
+  - **Classic**: plain grid Tetris, no physics and no magic. A 10x20 well, the same
+    seeded piece order for every player, wall kicks, soft drop and line clears.
+    NES scoring: 1/2/3/4 lines = 40/100/300/1200 x (level + 1); the level rises
+    every 10 lines and gravity speeds up with it. End condition chosen in the
+    setup (or by the host online): **Until the top** (default — each game ends when
+    that player tops out, the match when everyone did) or **By time** (2, 3 or
+    5 min — a game ends when the time runs out or the player tops out). Most
+    points wins; rival tiles and the ranking show the points.
 - **Magic**: every 7 landed pieces you get an offer — one light spell for your tower
   and one dark spell against the rival with the tallest tower (two light spells
   when playing solo).
@@ -94,7 +102,8 @@ Rollback: on the server, `cd /opt/tetris2` and run
 ```
 client/            Vanilla JS front end (Vite root)
   src/game/        board.js (planck world per player), match.js (modes, magic,
-                   bots, online hooks), spells.js, bot.js, pieces.js
+                   bots, online hooks), spells.js, bot.js, pieces.js,
+                   classic.js + classicBot.js (grid Tetris mode and its bot)
   src/render/      NES-style canvas renderer and procedural pixel assets
   src/ui/          game screen (HUD, rival panels, magic cards, results)
   src/online.js    lobby + online session; src/net.js WebSocket client

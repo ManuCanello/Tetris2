@@ -41,8 +41,24 @@
         <button class="card" data-mode="puzzle">
           <strong data-i18n="modePuzzle"></strong><small data-i18n="modePuzzleDesc"></small>
         </button>
+        <button class="card" data-mode="classic">
+          <strong data-i18n="modeClassic"></strong><small data-i18n="modeClassicDesc"></small>
+        </button>
         <button class="mode-arrow" data-dir="1" aria-label="next mode">▶</button>
         </div>
+      <!-- Classic end condition (S47.3): until the limit (default) or by time. -->
+      <div class="end-choice hidden" id="end-choice">
+        <h3 data-i18n="endCondition"></h3>
+        <div class="choice-row small">
+          <button class="card selected" data-end="limit" data-i18n="untilLimit"></button>
+          <button class="card" data-end="time" data-i18n="byTime"></button>
+        </div>
+        <div class="choice-row small time-choice hidden">
+          <button class="card" data-time="120">2 min</button>
+          <button class="card" data-time="180">3 min</button>
+          <button class="card" data-time="300">5 min</button>
+        </div>
+      </div>
       <h3 data-i18n="opponents"></h3>
       <div class="choice-row small" id="bots-choice">
         <button class="card" data-bots="0" data-i18n="solo"></button>
@@ -76,8 +92,22 @@
           <button class="card selected" data-mode="race"><strong data-i18n="modeRace"></strong></button>
           <button class="card" data-mode="survival"><strong data-i18n="modeSurvival"></strong></button>
           <button class="card" data-mode="puzzle"><strong data-i18n="modePuzzle"></strong></button>
+          <button class="card" data-mode="classic"><strong data-i18n="modeClassic"></strong></button>
           <button class="mode-arrow" data-dir="1" aria-label="next mode">▶</button>
         </div>
+        <div class="end-choice hidden" id="online-end-choice">
+          <h3 data-i18n="endCondition"></h3>
+          <div class="choice-row small">
+            <button class="card selected" data-end="limit" data-i18n="untilLimit"></button>
+            <button class="card" data-end="time" data-i18n="byTime"></button>
+          </div>
+          <div class="choice-row small time-choice hidden">
+            <button class="card" data-time="120">2 min</button>
+            <button class="card" data-time="180">3 min</button>
+            <button class="card" data-time="300">5 min</button>
+          </div>
+        </div>
+        <p class="hint hidden" id="room-end-info"></p>
         <p class="hint" id="room-hint" data-i18n="hostStarts"></p>
         <button class="btn big" id="btn-start-online" data-i18n="start"></button>
       </div>
@@ -116,8 +146,12 @@
           <div class="hud">
             <button class="icon-btn" data-action="pause" aria-label="pause">II</button>
             <div class="hud-left">
-              <div class="hud-item"><span data-i18n="height"></span> <b id="hud-height">0</b></div>
-              <div class="hud-item" id="hud-time-wrap"><span data-i18n="time"></span> <b id="hud-time">0:00</b></div>
+              <div class="hud-item" id="hud-height-wrap"><span data-i18n="height"></span> <b id="hud-height">0</b></div>
+              <div class="hud-item" id="hud-time-wrap"><span id="hud-time-label" data-i18n="time"></span> <b id="hud-time">0:00</b></div>
+              <!-- Classic (S47): points, lines and level. -->
+              <div class="hud-item hidden" id="hud-points-wrap"><span data-i18n="points"></span> <b id="hud-points">0</b></div>
+              <div class="hud-item hidden" id="hud-lines-wrap"><span data-i18n="lines"></span> <b id="hud-lines">0</b></div>
+              <div class="hud-item hidden" id="hud-level-wrap"><span data-i18n="level"></span> <b id="hud-level">0</b></div>
               <div class="hud-item hidden" id="hud-score-wrap"><span data-i18n="pieces"></span> <b id="hud-score">0</b></div>
               <div class="hud-lives" id="hud-lives"></div>
             </div>

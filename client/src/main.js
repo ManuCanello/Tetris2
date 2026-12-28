@@ -7,6 +7,7 @@ import { randomSeed } from '../../shared/rng.js';
 import { registerPWA } from './pwa.js';
 import { initOnline } from './online.js';
 import { createAudio, attachMatchSounds } from './audio.js';
+import { bindEndChoice } from './ui/endChoice.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -23,7 +24,8 @@ function selectIn(container, attr, onPick) {
   });
 }
 
-const setup = { mode: 'race', bots: 1 };
+// timeLimit: Classic end condition in seconds, or null = until the limit (S47.3).
+const setup = { mode: 'race', bots: 1, timeLimit: null };
 
 let online = null;
 
@@ -80,7 +82,8 @@ export function startLocal() {
   const players = [{ id: 'me', name: t('you'), type: 'local' }];
   for (let i = 1; i <= setup.bots; i++) players.push({ id: `bot${i}`, name: t('bot', { n: i }), type: 'bot' });
   show('game');
-  game.start(new Match({ mode: setup.mode, seed: randomSeed(), players }));
+  const timeLimit = setup.mode === 'classic' ? setup.timeLimit : null;
+  game.start(new Match({ mode: setup.mode, seed: randomSeed(), players, timeLimit }));
 }
 
 function init() {
@@ -92,7 +95,11 @@ function init() {
   window.addEventListener('touchstart', () => document.body.classList.add('touch'), { once: true });
 
   document.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => show(b.dataset.go)));
-  selectIn($('mode-choice'), 'mode', (m) => (setup.mode = m));
+  selectIn($('mode-choice'), 'mode', (m) => {
+    setup.mode = m;
+    $('end-choice').classList.toggle('hidden', m !== 'classic');
+  });
+  bindEndChoice($('end-choice'), (v) => (setup.timeLimit = v), setup.timeLimit);
   selectIn($('bots-choice'), 'bots', (n) => (setup.bots = Number(n)));
   selectIn($('lang-choice'), 'lang', (l) => setLang(l));
   $('lang-choice').querySelector(`[data-lang="${getLang()}"]`)?.classList.add('selected');

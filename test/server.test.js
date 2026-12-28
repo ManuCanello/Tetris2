@@ -5,6 +5,7 @@ import { createLobby } from '../server/rooms.js';
 import { attachGameServer, isGamePath } from '../server/ws.js';
 import {
   parseClientMessage, validateClientMessage, MAX_PLAYERS, CODE_ALPHABET, MSG, SPELL_IDS, SPELL_RATE_PER_SEC,
+  MODES, TIME_LIMITS, MAX_SCORE,
 } from '../shared/protocol.js';
 
 function setup(opts = {}) {
@@ -465,7 +466,7 @@ describe('state score for puzzle rivals (S43)', () => {
     for (const score of [-10000, -2, 0, 9, 10000]) {
       expect(validateClientMessage(st({ score }))).toEqual({ ok: true, msg: st({ score }) });
     }
-    for (const score of [-10001, 10001, 2.5, NaN, Infinity, '5', null]) {
+    for (const score of [-10001, 1000000, 2.5, NaN, Infinity, '5', null]) {
       expect(validateClientMessage(st({ score }))).toEqual(BAD);
     }
   });
@@ -484,5 +485,83 @@ describe('state score for puzzle rivals (S43)', () => {
     host.send(st()); // no score: relayed without one (race/survival unchanged)
     expect(others[0].last('state')).toEqual({ ...st(), from: host.id });
     expect(others[0].last('state')).not.toHaveProperty('score');
+  });
+});
+
+describe('classic mode (S47)', () => {
+  const BAD = { ok: false, code: 'badRequest' };
+
+  it('protocol: classic mode, time option and NES-sized scores', () => {
+    expect(MODES).toContain('classic');
+    expect(TIME_LIMITS).toEqual([120, 180, 300]);
+    expect(validateClientMessage({ t: 'mode', mode: 'classic' })).toEqual({ ok: true, msg: { t: 'mode', mode: 'classic' } });
+    for (const timeLimit of [null, 120, 180, 300]) {
+      expect(validateClientMessage({ t: 'mode', mode: 'classic', timeLimit }))
+        .toEqual({ ok: true, msg: { t: 'mode', mode: 'classic', timeLimit } });
+    }
+    for (const timeLimit of [60, 0, -120, '120', 1e9, true, NaN, 120.5]) {
+      expect(validateClientMessage({ t: 'mode', mode: 'classic', timeLimit })).toEqual(BAD);
+    }
+    for (const score of [999999, 250000]) {
+      expect(validateClientMessage({ t: 'result', status: 'out', time: 3, score }).ok).toBe(true);
+      expect(validateClientMessage({ t: 'state', snap: {}, height: 1, lives: null, status: 'playing', score }).ok).toBe(true);
+    }
+    expect(MAX_SCORE).toBe(999999);
+    expect(validateClientMessage({ t: 'result', status: 'out', time: 3, score: 1000000 })).toEqual(BAD);
+  });
+
+  it('the host sets the time option; the room shows it and the start carries it (race start unchanged)', () => {
+    const env = setup();
+    const { host, others } = roomOf(env, 2);
+    expect(host.last('room').timeLimit).toBeNull();
+    host.send({ t: 'mode', mode: 'classic', timeLimit: 180 });
+    expect(others[0].last('room')).toMatchObject({ mode: 'classic', timeLimit: 180 });
+    others[0].send({ t: 'mode', mode: 'classic', timeLimit: 120 }); // only the host
+    expect(others[0].last('error')).toEqual({ t: 'error', code: 'badRequest' });
+    host.send({ t: 'start' });
+    for (const c of [host, ...others]) expect(c.last('start')).toMatchObject({ mode: 'classic', timeLimit: 180 });
+
+    const r = setup();
+    const race = roomOf(r, 1);
+    race.host.send({ t: 'mode', mode: 'classic', timeLimit: 300 });
+    race.host.send({ t: 'mode', mode: 'race' }); // other modes clear it
+    expect(race.host.last('room').timeLimit).toBeNull();
+    race.host.send({ t: 'start' });
+    expect(race.host.last('start')).not.toHaveProperty('timeLimit');
+    const u = setup();
+    const untimed = roomOf(u, 1, 'classic');
+    untimed.host.send({ t: 'start' });
+    expect(untimed.host.last('start')).toMatchObject({ mode: 'classic', timeLimit: null });
+  });
+
+  it('untimed: ends when every player reported or left; ranking by points', () => {
+    const env = setup();
+    const { host, others } = roomOf(env, 4, 'classic');
+    host.send({ t: 'start' });
+    others[0].send({ t: 'result', status: 'out', time: 30, score: 1200 });
+    others[0].send({ t: 'result', status: 'out', time: 31, score: 99999 }); // duplicate ignored
+    host.send({ t: 'result', status: 'out', time: 50, score: 400 });
+    expect(host.last('ended')).toBeUndefined();
+    others[1].send({ t: 'result', status: 'finished', time: 60, score: 4800 });
+    expect(host.last('ended')).toBeUndefined();
+    env.lobby.disconnect(others[2].id);
+    const ended = { t: 'ended', winnerId: others[1].id, ranking: [others[1].id, others[0].id, host.id, others[2].id] };
+    for (const c of [host, others[0], others[1]]) expect(c.last('ended')).toEqual(ended);
+    expect(host.last('room').started).toBe(false);
+  });
+
+  it('timed: the server ends the room when the time is up, ranking everyone by points', () => {
+    const env = setup();
+    const { host, others } = roomOf(env, 2);
+    host.send({ t: 'mode', mode: 'classic', timeLimit: 120 });
+    host.send({ t: 'start' });
+    const st = (score) => ({ t: 'state', snap: { classic: true }, height: 3, lives: null, status: 'playing', score });
+    host.send({ t: 'result', status: 'out', time: 40, score: 500 });
+    env.clock.advance(100_000);
+    others[0].send(st(900));
+    expect(host.last('ended')).toBeUndefined();
+    env.clock.advance(30_000); // past the limit (plus a short grace)
+    others[0].send(st(900));
+    expect(host.last('ended')).toEqual({ t: 'ended', winnerId: others[0].id, ranking: [others[0].id, host.id] });
   });
 });

@@ -16,3 +16,17 @@ describe('i18n', () => {
     expect(t('bot', { n: 2 })).toBe('Bot 2');
   });
 });
+
+describe('classic mode texts (S47)', () => {
+  it('has the classic mode, HUD and end-condition keys in both languages', () => {
+    const keys = ['modeClassic', 'modeClassicDesc', 'points', 'lines', 'level', 'toppedOut', 'timeUp',
+      'endCondition', 'untilLimit', 'byTime', 'minutes', 'timeLeft'];
+    for (const lang of ['es', 'en']) for (const k of keys) expect(_dict[lang][k], `${lang}.${k}`).toBeTruthy();
+    setLang('es');
+    expect(t('untilLimit')).toBe('Hasta el límite');
+    expect(t('byTime')).toBe('Por tiempo');
+    expect(t('minutes', { n: 3 })).toBe('3 min');
+    setLang('en');
+    expect(t('points')).toBe('Points');
+  });
+});

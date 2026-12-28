@@ -10,7 +10,10 @@ const SPAWN_ABOVE_TOWER = 9;
 export class BoardView {
   // minWide/minTall: the view always shows at least this many blocks (zoomed
   // out), so the spawn point and a good part of the tower fit on any aspect ratio.
-  constructor(canvas, { minWide = 20, minTall = 28 } = {}) {
+  // hudTop: CSS pixels the HUD covers at the top of a portrait (mobile) view;
+  // the classic well starts below them so the HUD never hides its cells.
+  constructor(canvas, { minWide = 20, minTall = 28, hudTop = 0 } = {}) {
+    this.hudTop = hudTop;
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.minWide = minWide;
@@ -57,6 +60,10 @@ export class BoardView {
     const g = this.ctx;
     g.setTransform(this.k, 0, 0, this.k, 0, 0);
     g.imageSmoothingEnabled = false;
+    if (snap?.classic) {
+      this._classic(snap, overlay);
+      return;
+    }
     const visible = this.H / PPB;
     // The camera rises with the tower, never with the falling piece: its top edge
     // sits a little above the spawn point (tower top + SPAWN_GAP in board.js).
@@ -84,6 +91,48 @@ export class BoardView {
     if (overlay.dead) {
       g.fillStyle = 'rgba(0,0,0,0.65)';
       g.fillRect(0, 0, this.W, this.H);
+    }
+  }
+
+  // Classic mode (S47): an NES-style 10x20 well, fixed (no camera follow),
+  // centred and as big as fits, framed by the blue stripe pattern.
+  _classic(snap, overlay = {}) {
+    const g = this.ctx;
+    const cols = snap.cols || 10;
+    const rows = snap.rows || 20;
+    g.fillStyle = '#000';
+    g.fillRect(0, 0, this.W, this.H);
+    const cw = this.canvas.clientWidth || 320;
+    const ch = this.canvas.clientHeight || 480;
+    const portrait = this.hudTop > 0 && ch > cw * 1.3;
+    const top = portrait ? Math.round((this.hudTop * this.W) / cw) : 0;
+    const c = Math.max(1, Math.floor(Math.min((this.W - 4) / (cols + 1), (this.H - top - 4) / (rows + 1))));
+    const ww = cols * c;
+    const wh = rows * c;
+    const x0 = Math.round((this.W - ww) / 2);
+    const y0 = top + Math.round((this.H - top - wh) / 2);
+    const b = Math.max(2, Math.round(c / 2)); // frame thickness
+    g.fillStyle = g.createPattern(frame(), 'repeat');
+    g.fillRect(x0 - b, y0 - b, ww + 2 * b, wh + 2 * b);
+    g.fillStyle = '#fcfcfc';
+    g.fillRect(x0 - 1, y0 - 1, ww + 2, wh + 2);
+    g.fillStyle = '#000';
+    g.fillRect(x0, y0, ww, wh);
+    // cell (col, row from the bottom) -> top-left pixel
+    const cell = (kind, col, row) => {
+      if (col < 0 || col >= cols || row < 0 || row >= rows) return;
+      g.drawImage(tile(NES[kind] ? kind : 'X'), x0 + col * c, y0 + (rows - 1 - row) * c, c, c);
+    };
+    const grid = Array.isArray(snap.grid) ? snap.grid : [];
+    grid.forEach((line, row) => {
+      if (typeof line !== 'string') return;
+      for (let col = 0; col < cols && col < line.length; col++) if (line[col] !== '.') cell(line[col], col, row);
+    });
+    const a = snap.active;
+    if (a && Array.isArray(a.cells)) for (const [col, row] of a.cells) cell(a.kind, col, row);
+    if (overlay.dead) {
+      g.fillStyle = 'rgba(0,0,0,0.65)';
+      g.fillRect(x0, y0, ww, wh);
     }
   }
 

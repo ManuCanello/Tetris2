@@ -42,3 +42,30 @@ describe('rivalTagInfo (S44, S45)', () => {
     setLang('en');
   });
 });
+
+describe('rivalTagInfo classic (S47)', () => {
+  it('shows the rival points (final once done) with the points label', () => {
+    setLang('en');
+    expect(rivalTagInfo(rival({ score: 1240, finalScore: null }), 'classic')).toMatchObject({
+      label: 'Points', value: '1240', state: 'playing',
+    });
+    expect(rivalTagInfo(rival({ status: 'out', score: 300, finalScore: 280 }), 'classic')).toMatchObject({
+      label: 'Points', value: '280', state: 'out',
+    });
+    expect(rivalTagInfo(rival(), 'classic').value).toBe('0');
+    setLang('es');
+    expect(rivalTagInfo(rival({ score: 40 }), 'classic')).toMatchObject({ label: 'Puntos', value: '40' });
+    setLang('en');
+  });
+});
+
+describe('classic end condition text (S47.3)', () => {
+  it('describes "until the limit" and the timed durations', async () => {
+    const { endConditionText } = await import('../client/src/ui/endChoice.js');
+    setLang('es');
+    expect(endConditionText(null)).toBe('Hasta el límite');
+    expect(endConditionText(180)).toBe('Por tiempo — 3 min');
+    setLang('en');
+    expect(endConditionText(120)).toBe('By time — 2 min');
+  });
+});

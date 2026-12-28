@@ -18,9 +18,13 @@ export const DARK_SPELLS = ['large', 'mystery', 'slowDown', 'fastBrick', 'iceBri
   'bubble', 'ghosts', 'mist', 'grass'];
 export const COMBO_SPELLS = ['super', 'superDuper'];
 export const SPELL_IDS = [...LIGHT_SPELLS, ...DARK_SPELLS, ...COMBO_SPELLS];
-export const MODES = ['race', 'survival', 'puzzle'];
-// result.score and state.score (Puzzle, optional integers) must be within -MAX_SCORE..MAX_SCORE
-export const MAX_SCORE = 10000;
+export const MODES = ['race', 'survival', 'puzzle', 'classic'];
+// Classic end condition (S47.3): seconds per game, or null = until the top out.
+export const TIME_LIMITS = [120, 180, 300];
+// result.score and state.score (Puzzle and Classic, optional integers) must be within
+// MIN_SCORE..MAX_SCORE. Classic NES points go far beyond the puzzle piece counts.
+export const MIN_SCORE = -10000;
+export const MAX_SCORE = 999999;
 export const PLAYER_STATUSES = ['playing', 'finished', 'out'];
 export const RESULT_STATUSES = ['finished', 'out'];
 
@@ -41,7 +45,7 @@ const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 const isId = (v) => typeof v === 'string' && v.length > 0 && v.length <= MAX_ID;
 const inRange = (v, min, max) => isNum(v) && v >= min && v <= max;
-const isScore = (v) => Number.isInteger(v) && inRange(v, -MAX_SCORE, MAX_SCORE);
+const isScore = (v) => Number.isInteger(v) && inRange(v, MIN_SCORE, MAX_SCORE);
 
 // Validates and normalizes an already-decoded message. Returns {ok, msg} or {ok:false, code}.
 export function validateClientMessage(m) {
@@ -60,8 +64,13 @@ export function validateClientMessage(m) {
       const code = m.code.trim().toUpperCase();
       return CODE_RE.test(code) ? { ok: true, msg: { t: m.t, code } } : BAD;
     }
-    case MSG.MODE:
-      return MODES.includes(m.mode) ? { ok: true, msg: { t: m.t, mode: m.mode } } : BAD;
+    case MSG.MODE: {
+      if (!MODES.includes(m.mode)) return BAD;
+      // timeLimit is optional (Classic end condition): null or one of TIME_LIMITS.
+      if (m.timeLimit === undefined) return { ok: true, msg: { t: m.t, mode: m.mode } };
+      if (m.timeLimit !== null && !TIME_LIMITS.includes(m.timeLimit)) return BAD;
+      return { ok: true, msg: { t: m.t, mode: m.mode, timeLimit: m.timeLimit } };
+    }
     case MSG.STATE: {
       if (!isObj(m.snap) || !inRange(m.height, 0, MAX_HEIGHT)
         || !(m.lives === null || inRange(m.lives, 0, MAX_LIVES))

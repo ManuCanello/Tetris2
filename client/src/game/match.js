@@ -5,6 +5,8 @@
 import { AABB, Vec2 } from 'planck';
 import { Board, BASE_FALL_SPEED, SCENARIOS } from './board.js';
 import { Bot } from './bot.js';
+import { ClassicBoard } from './classic.js';
+import { ClassicBot } from './classicBot.js';
 import { castSpell, LIGHT, DARK, isDark } from './spells.js';
 import { mulberry32 } from '../../../shared/rng.js';
 import { t } from '../i18n.js';
@@ -45,6 +47,7 @@ export class Match {
     goalHeight = 20,
     limitHeight = 10,
     online = false,
+    timeLimit = null, // Classic: seconds per game, or null = until the top out (S47.3)
   } = {}) {
     this.online = !!online;
     this.rand = mulberry32((seed ^ 0x9e3779b9) >>> 0); // offers and spell randomness
@@ -52,6 +55,8 @@ export class Match {
     this.mode = mode;
     this.seed = seed;
     this.goalHeight = goalHeight;
+    this.classic = mode === 'classic';
+    this.timeLimit = this.classic && Number.isFinite(timeLimit) && timeLimit > 0 ? timeLimit : null;
     // Puzzle: fixed world y of the limit line (above the initial platform top, 0).
     this.limitY = limitHeight;
     this.elapsed = 0;
@@ -61,10 +66,11 @@ export class Match {
     this.scenario = mode === 'puzzle' ? pickScenario(seed) : 'classic';
     this.scenarioAnnounced = mode !== 'puzzle';
     const survival = mode === 'survival';
+    const makeBoard = () => (this.classic ? new ClassicBoard({ seed }) : new Board({ seed, scenario: this.scenario }));
     this.players = players.map((p, i) => {
       const player = {
         ...p,
-        board: p.type === 'remote' ? null : new Board({ seed, scenario: this.scenario }),
+        board: p.type === 'remote' ? null : makeBoard(),
         snapshot: null,
         height: 0,
         status: 'playing',
@@ -74,7 +80,7 @@ export class Match {
         outTime: null,
         goalTimer: 0,
         landedCount: 0,
-        score: 0, // Puzzle: landed - lost pieces
+        score: 0, // Puzzle: pieces on the tower; Classic: NES points
         finalScore: null,
         breaks: [], // Puzzle: pieces shattering at the limit (S40)
         offer: null,
@@ -82,12 +88,19 @@ export class Match {
         resultSent: false,
         bot: null,
       };
-      if (player.board) {
+      if (player.board && this.classic) {
+        player.board.on('topout', () => this._onTopOut(player));
+      } else if (player.board) {
         player.baseFallSpeed = player.board.fallSpeed;
         player.board.on('lost', () => this._onLost(player));
         player.board.on('landed', () => this._onLanded(player));
       }
-      if (player.type === 'bot' && player.board) {
+      if (player.type === 'bot' && player.board && this.classic) {
+        player.bot = new ClassicBot(player.board, {
+          level: p.level || 'normal',
+          rand: mulberry32((seed + 7919 * (i + 1)) >>> 0),
+        });
+      } else if (player.type === 'bot' && player.board) {
         player.bot = new Bot(player.board, {
           level: p.level || 'normal',
           rand: mulberry32((seed + 7919 * (i + 1)) >>> 0),
@@ -119,6 +132,16 @@ export class Match {
     return p.height ?? p.snapshot?.height ?? 0;
   }
 
+  // Classic timed games: seconds left (never negative), null when untimed.
+  timeLeft() {
+    return this.timeLimit == null ? null : Math.max(0, this.timeLimit - this.elapsed);
+  }
+
+  // Modes whose players carry a score (state, result, ranking).
+  get scored() {
+    return this.mode === 'puzzle' || this.classic;
+  }
+
   update(dt) {
     // Break animations keep ageing after the end (a solo turn ends the match).
     this._ageBreaks(dt);
@@ -146,7 +169,9 @@ export class Match {
       // Survival has no height limit: only lost blocks (lives) matter.
       if (this.mode === 'race') this._raceRules(p, dt);
       else if (this.mode === 'puzzle') this._puzzleRules(p);
+      else if (this.classic) p.score = p.board.score;
     }
+    if (this.classic) this._classicClock();
     if (this.online) this._onlineSync();
     else this._checkEnd();
   }
@@ -260,7 +285,7 @@ export class Match {
   applyIncomingSpell(spell, fromName) {
     const me = this.local;
     if (!me?.board || this.over || me.status !== 'playing' || !isDark(spell)) return false;
-    if (this.mode === 'puzzle') return false; // no dark magic in Puzzle
+    if (this.mode === 'puzzle' || this.classic) return false; // no dark magic in Puzzle/Classic
     castSpell(me.board, spell, { rand: this.rand });
     me.snapshot = me.board.snapshot();
     this.toast(t('spellCastOnYou', { name: fromName, spell: t(`spell_${spell}`) }), 'bad', me.id);
@@ -278,14 +303,14 @@ export class Match {
         status: me.status,
         time: me.status === 'finished' ? me.finishTime : me.outTime,
       };
-      if (this.mode === 'puzzle') result.score = me.finalScore ?? me.score;
+      if (this.scored) result.score = me.finalScore ?? me.score;
       this.emit('localResult', result);
     }
     if (this.lastStateAt == null || this.elapsed - this.lastStateAt >= STATE_INTERVAL - 1e-9) {
       this.lastStateAt = this.elapsed;
       const state = { snap: me.snapshot, height: me.height, lives: me.lives, status: me.status };
       // Puzzle: the live score travels so rivals can show it (S43).
-      if (this.mode === 'puzzle') state.score = me.finalScore ?? me.score;
+      if (this.scored) state.score = me.finalScore ?? me.score;
       this.emit('localState', state);
     }
   }
@@ -348,6 +373,32 @@ export class Match {
     this.toast(`${t('finished')} — ${t('pieces')} ${p.finalScore}`, 'good', p.id);
   }
 
+  // Classic: topping out ends that player's game (S47.3).
+  _onTopOut(p) {
+    if (this.over || p.status !== 'playing') return;
+    p.score = p.board.score;
+    p.finalScore = p.score;
+    p.status = 'out';
+    p.outTime = this.elapsed;
+    p.snapshot = p.board.snapshot();
+    this.toast(`${t('toppedOut')} — ${t('points')} ${p.finalScore}`, 'bad', p.id);
+  }
+
+  // Classic timed: when the time is up every local/bot game still running ends.
+  _classicClock() {
+    if (this.timeLimit == null || this.elapsed < this.timeLimit - 1e-9) return;
+    for (const p of this.players) {
+      if (!p.board || p.status !== 'playing') continue;
+      p.score = p.board.score;
+      p.finalScore = p.score;
+      p.status = 'finished';
+      p.finishTime = this.timeLimit;
+      p.board.frozen = true;
+      p.snapshot = p.board.snapshot();
+      this.toast(`${t('timeUp')} — ${t('points')} ${p.finalScore}`, 'good', p.id);
+    }
+  }
+
   _onLost(p) {
     if (this.over || p.status !== 'playing') return;
     if (this.mode === 'puzzle') {
@@ -391,7 +442,7 @@ export class Match {
       if (finished.length) this._end();
       return;
     }
-    if (this.mode === 'puzzle') {
+    if (this.mode === 'puzzle' || this.classic) {
       if (this.players.every((p) => p.status !== 'playing')) this._end();
       return;
     }
@@ -413,6 +464,12 @@ export class Match {
       const score = (p) => p.finalScore ?? p.score ?? 0;
       return list.sort((a, b) => score(b) - score(a) || (a.finishTime ?? Infinity) - (b.finishTime ?? Infinity));
     }
+    if (this.classic) {
+      // Most points wins (S47.4); on a tie, the one who lasted longer.
+      const score = (p) => p.finalScore ?? p.score ?? 0;
+      const lasted = (p) => p.outTime ?? p.finishTime ?? this.elapsed;
+      return list.sort((a, b) => score(b) - score(a) || lasted(b) - lasted(a));
+    }
     const survivedFor = (p) => (p.status === 'out' ? p.outTime ?? 0 : Infinity);
     return list.sort((a, b) => survivedFor(b) - survivedFor(a) || this.heightOf(b) - this.heightOf(a));
   }
@@ -428,6 +485,10 @@ export class Match {
     if (this.mode === 'survival' && this.players.length === 1) {
       title = t('youLose');
       detail = t('survived', { time: fmtTime(me?.outTime ?? this.elapsed) });
+    } else if (this.classic && this.players.length === 1) {
+      // Solo Classic: how the game ended and the points made.
+      title = me?.status === 'out' ? t('toppedOut') : t('timeUp');
+      detail = `${t('points')} ${me?.finalScore ?? me?.score ?? 0}`;
     } else {
       title = winner === me ? t('youWin') : t('youLose');
       detail = t('winnerIs', { name: winner.name });
@@ -438,6 +499,7 @@ export class Match {
 
   _info(p) {
     if (this.mode === 'puzzle') return `${t('pieces')} ${p.finalScore ?? p.score ?? 0}`;
+    if (this.classic) return `${t('points')} ${p.finalScore ?? p.score ?? 0}`;
     if (this.mode === 'race') {
       return p.status === 'finished' ? `${t('finished')} ${fmtTime(p.finishTime)}` : `${this.heightOf(p).toFixed(1)}`;
     }
@@ -467,7 +529,9 @@ export class Match {
       if (status === 'finished') p.finishTime = this.elapsed;
       if (status === 'out') p.outTime = this.elapsed;
     }
-    if (p.status === 'finished' && Number.isFinite(score)) p.finalScore = score;
+    if (p.status !== 'playing' && Number.isFinite(score) && (p.status === 'finished' || this.classic)) {
+      p.finalScore = score;
+    }
   }
 
   overlayFor(player) {

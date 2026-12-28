@@ -11,5 +11,9 @@ export function rivalTagInfo(player, mode) {
     // Puzzle: the rival's block score; final once finished (L57 contract).
     return { label: t('pieces'), value: String(player?.finalScore ?? player?.score ?? 0), state, stateText };
   }
+  if (mode === 'classic') {
+    // Classic: the rival's NES points, final once topped out or out of time (S47.4).
+    return { label: t('points'), value: String(player?.finalScore ?? player?.score ?? 0), state, stateText };
+  }
   return { label: '', value: (player?.snapshot?.height ?? 0).toFixed(1), state, stateText };
 }

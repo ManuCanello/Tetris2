@@ -201,7 +201,7 @@ describe('online session', () => {
     expect(net.sent).toEqual([
       { t: 'result', status: 'finished', time: 20, score: 7 },
       { t: 'result', status: 'finished', time: 21, score: -3 },
-      { t: 'result', status: 'finished', time: 22, score: 10000 },
+      { t: 'result', status: 'finished', time: 22, score: 999999 },
     ]);
   });
 
@@ -253,7 +253,7 @@ describe('online puzzle rival score (S43)', () => {
   it('toStateMsg keeps the puzzle score (integer, protocol range) and adds none otherwise', () => {
     const base = { snap: { pieces: [] }, height: 2, lives: null, status: 'playing' };
     expect(toStateMsg({ ...base, score: 5 })).toEqual({ ...base, score: 5 });
-    expect(toStateMsg({ ...base, score: 1e9 })).toEqual({ ...base, score: 10000 });
+    expect(toStateMsg({ ...base, score: 1e9 })).toEqual({ ...base, score: 999999 });
     expect(toStateMsg({ ...base, score: 2.7 })).toEqual({ ...base, score: 3 });
     expect(toStateMsg(base)).toEqual(base);
     expect(toStateMsg(base)).not.toHaveProperty('score');
@@ -271,5 +271,53 @@ describe('online puzzle rival score (S43)', () => {
     expect(bob.score).toBe(4);
     net.emit('state', { t: 'state', from: 'p2', snap: { pieces: [], height: 1 }, height: 1, lives: null, status: 'finished', score: 6 });
     expect(bob.finalScore).toBe(6);
+  });
+});
+
+describe('online classic mode (S47)', () => {
+  function fakeNet() {
+    const handlers = {};
+    return {
+      sent: [],
+      send(t, payload = {}) { this.sent.push({ t, ...payload }); return true; },
+      on(t, fn) { (handlers[t] ||= []).push(fn); return () => { handlers[t] = handlers[t].filter((f) => f !== fn); }; },
+      emit(t, m) { (handlers[t] || []).forEach((fn) => fn(m)); },
+    };
+  }
+  const players = [{ id: 'p1', name: 'Ana' }, { id: 'p2', name: 'Bob' }];
+  const room = { t: 'room', code: 'ABCD', hostId: 'p1', mode: 'classic', timeLimit: 180, started: false, players };
+
+  it('lobby: the host picks the end condition only in classic; everyone sees the chosen one', () => {
+    expect(lobbyView(room, 'p1')).toMatchObject({ timeLimit: 180, showTimeChoice: true, showTimeInfo: false });
+    expect(lobbyView(room, 'p2')).toMatchObject({ timeLimit: 180, showTimeChoice: false, showTimeInfo: true });
+    expect(lobbyView({ ...room, mode: 'race' }, 'p1')).toMatchObject({ timeLimit: null, showTimeChoice: false, showTimeInfo: false });
+    expect(lobbyView({ ...room, timeLimit: undefined }, 'p1').timeLimit).toBeNull();
+  });
+
+  it('the start time option reaches the Match; other modes keep their options (PRESERVE)', () => {
+    const net = fakeNet();
+    const s = createSession({ start: { t: 'start', seed: 9, mode: 'classic', timeLimit: 180, players }, myId: 'p1', net });
+    expect(s.match.mode).toBe('classic');
+    expect(s.match.timeLimit).toBe(180);
+    expect(s.match.local.board.classic).toBe(true);
+    const u = createSession({ start: { t: 'start', seed: 9, mode: 'classic', timeLimit: null, players }, myId: 'p1', net: fakeNet() });
+    expect(u.match.timeLimit).toBeNull();
+  });
+
+  it('a real classic session sends its points and shows the rival points', () => {
+    const net = fakeNet();
+    const { match } = createSession({ start: { t: 'start', seed: 9, mode: 'classic', timeLimit: null, players }, myId: 'p1', net });
+    match.update(1 / 60);
+    const sent = net.sent.filter((m) => m.t === 'state');
+    expect(sent[0]).toMatchObject({ score: 0, lives: null, status: 'playing' });
+    expect(sent[0].snap.classic).toBe(true);
+    net.emit('state', { t: 'state', from: 'p2', snap: { classic: true, height: 2 }, height: 2, lives: null, status: 'playing', score: 25000 });
+    expect(match.players[1].score).toBe(25000);
+  });
+
+  it('toStateMsg keeps NES-sized scores and clamps to the protocol range', () => {
+    const base = { snap: { classic: true }, height: 2, lives: null, status: 'playing' };
+    expect(toStateMsg({ ...base, score: 250000 })).toEqual({ ...base, score: 250000 });
+    expect(toStateMsg({ ...base, score: 1e9 })).toEqual({ ...base, score: 999999 });
   });
 });

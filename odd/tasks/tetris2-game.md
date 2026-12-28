@@ -107,7 +107,7 @@ Out of v1 scope (not requested for the first delivery): Puzzle, Wizard Trials (5
 - [x] T28 (S48-S51) Solo full-screen desktop, bigger classic well, line-clear animation, magic cards off the playfield — worker — commit 3eced4a
 - [x] T29 (S52-S56) Mobile magic top stacked, bigger mobile rival data, survival rival lives, NES line clear, classic ghost piece — worker — commit cf8510f
 - [x] T30 (S57-S60) Mobile HUD/rival text overflow and bigger stats; remove T26 tipping (board + bot lookahead) — worker — commit 4b378f8
-- [ ] T31 (S61, S62) Classic HUD stats layout; white ghost — worker
+- [x] T31 (S61, S62) Classic HUD stats layout; white ghost — worker — commit ed78608
 - [x] T16 (S5.6, L11, L19, S39) Bot stability: fewer collapses in long games (planner stability heuristic) — worker — surfaces: client/src/game/bot.js, test/bot.test.js — commit ec35407
 - [x] T17 (S20) Docker image + compose (port 8081, isolated) + GitHub Actions auto-deploy to the VPS via the existing deploy user — parent — surfaces: Dockerfile, .dockerignore, compose.prod.yaml, .github/workflows/**, README.md
 - [x] T18 (S23, S24, S25) Puzzle mode: limit line, score = landed - lost, lost piece raises the terrain 1 block, turn ends when the tower touches the limit, match ends when everyone did, magic = Ivy only, solo/bots/online — worker
@@ -218,3 +218,4 @@ Delivery strategy: ask-on-risk. Forecast > 400 authored lines; slice boundaries 
 - L71 (user decision on zoom): "Dejarlo como está" — no camera change.
 - L72 evidence T30: board.js byte-identical to pre-T26; 4 tests pin L/J/T standing (real physics); bots without tipping lost classic 0, valley 0, pillars 7 (bound 10, no change); headless 390x844: pause glyph centred, no overflow in menu/stats/rival tags, stats 14 px. Suite 272/274 (2 deploy CRLF).
 - L73 (user, verbatim): "en el modo clasico ajustar hud de las estadisticas, y la sombra hacerla toda blanca." Parent observation (546x497 window, mobile layout, no touch): classic stat boxes cramped, tiny labels overlapping values, small next piece; rival tag "Puntos40" runs together; ghost drawn dark brown with tan outline.
+- L74 evidence T31: classic stats label-above-value (2x2 grid mobile, column on narrow landscape and desktop), no overflow at 390x844/546x497/1280x800 with 999999 points; rival tag label above value in all modes; ghost white (alpha 0.35 fill, 0.9 outline) on main and rival views. Suite 274/276 (2 deploy CRLF).

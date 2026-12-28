@@ -76,6 +76,16 @@ It never touches the other projects on the server. Repository secrets:
 Rollback: on the server, `cd /opt/tetris2` and run
 `IMAGEN=<value of IMAGEN_PREVIOUS in .env> docker compose -f compose.prod.yaml up -d`.
 
+Public URL: **https://tetris2.manuelcanello.dev**. DNS: an `A` record
+`tetris2` → the VPS in Cloudflare (DNS only, no proxy). HTTPS comes from the
+Caddy of the `origen2306` project, which owns ports 80/443 for every site on the
+server: its `/opt/origen2306/deploy/Caddyfile` has a `tetris2.manuelcanello.dev`
+block that proxies to `tetris2:3000` over the `origen2306_default` network.
+If that Caddyfile is ever replaced, keep that block or the domain goes down.
+The deploy needs that network: if origen2306 is ever removed, run
+`docker network create origen2306_default` before deploying (otherwise
+`compose up` stops with "network ... declared as external, but could not be found").
+
 ### Scripts
 
 | Script | What it does |

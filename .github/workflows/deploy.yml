@@ -106,7 +106,7 @@ jobs:
           install -m 600 .env.new .env && rm .env.new
           docker compose -f compose.prod.yaml up -d </dev/null
           # Fail instead of a false green if the old image is still running.
-          RUNNING=\$(docker inspect --format '{{.Config.Image}}' \$(docker compose -f compose.prod.yaml ps -q app))
+          RUNNING=\$(docker inspect --format '{{.Config.Image}}' \$(docker compose -f compose.prod.yaml ps -q tetris2))
           [ "\$RUNNING" = "$IMAGE" ] || { echo "Still running \$RUNNING, not $IMAGE"; exit 1; }
           # Delete only old tetris2 images (never images of other projects).
           docker images ghcr.io/manucanello/tetris2 --format '{{.Repository}}:{{.Tag}}' | grep -v -x -e "$IMAGE" -e "\$PREVIOUS" | xargs -r docker rmi >/dev/null 2>&1 || true

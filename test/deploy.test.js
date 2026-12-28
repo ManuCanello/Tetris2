@@ -3,15 +3,32 @@
 import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
 
-const wf = readFileSync('.github/workflows/deploy.yml', 'utf8');
-const compose = readFileSync('compose.prod.yaml', 'utf8');
+// Normalised: a Windows checkout (core.autocrlf) gets CRLF line endings.
+const wf = readFileSync('.github/workflows/deploy.yml', 'utf8').replace(/\r\n/g, '\n');
+const compose = readFileSync('compose.prod.yaml', 'utf8').replace(/\r\n/g, '\n');
 const remote = wf.slice(wf.indexOf('bash -s <<EOF'), wf.indexOf('\n          EOF'));
 
 describe('deploy isolation (S20)', () => {
   it('compose project is isolated and only publishes port 8081', () => {
     expect(compose).toMatch(/^name: tetris2$/m);
     expect(compose.match(/^\s+- "\d+:\d+"$/gm)).toEqual(['      - "8081:3000"']);
-    expect(compose).not.toMatch(/volumes:|external:|network_mode/);
+    expect(compose).not.toMatch(/volumes:|network_mode/);
+  });
+
+  it('joins only the origen2306 Caddy network, never as `app`', () => {
+    // The shared Caddy reaches the game as tetris2:3000; `app` is origen2306's own service there.
+    expect(compose.match(/^\s+external: true$/gm)).toHaveLength(1);
+    expect(compose).toMatch(/^networks:\n  origen2306_default:\n    external: true$/m);
+    expect(compose).toMatch(/^services:\n  tetris2:$/m);
+    expect(compose).not.toMatch(/^  app:$/m);
+    expect(wf).toContain('ps -q tetris2');
+  });
+
+  it('never adds aliases, hostnames or other services on the shared network', () => {
+    expect(compose).not.toMatch(/aliases:|hostname:|container_name:/);
+    const services = compose.slice(compose.indexOf('\nservices:'), compose.indexOf('\nnetworks:'));
+    expect(services.match(/^  \S+:$/gm)).toEqual(['  tetris2:']);
+    expect(compose.replace(/^#.*$/gm, '').match(/origen2306_default/g)).toHaveLength(2); // one service ref + one declaration
   });
 
   it('never prunes or touches other projects or folders', () => {

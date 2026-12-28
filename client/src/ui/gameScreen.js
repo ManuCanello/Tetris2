@@ -3,6 +3,7 @@ import { BoardView, drawPreview } from '../render/renderer.js';
 import { Input } from '../input.js';
 import { t } from '../i18n.js';
 import { isDark } from '../game/spells.js';
+import { rivalTagInfo } from './rivalTag.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -90,7 +91,9 @@ export class GameScreen {
       if (p === this.match.local) continue;
       const el = document.createElement('div');
       el.className = 'rival';
-      el.innerHTML = `<canvas class="pixel"></canvas><div class="tag"><span class="name"></span><b class="h"></b></div>`;
+      // Tag: name + value (height, or block score in Puzzle, S44); badge: finished/out (S45).
+      el.innerHTML = `<canvas class="pixel"></canvas><div class="tag"><span class="name"></span>` +
+        `<b class="h"><span class="unit"></span> <span class="val"></span></b></div><div class="badge hidden"></div>`;
       el.querySelector('.name').textContent = p.name;
       box.appendChild(el);
       this.rivalViews.set(p.id, { el, view: new BoardView(el.querySelector('canvas'), RIVAL_VIEW) });
@@ -136,10 +139,23 @@ export class GameScreen {
       const rv = this.rivalViews.get(p.id);
       if (!rv || !p.snapshot) continue;
       rv.view.render(p.snapshot, m.overlayFor(p), dt);
-      rv.el.querySelector('.h').textContent = p.snapshot.height.toFixed(1);
-      rv.el.classList.toggle('out', p.status === 'out');
+      this.updateRivalTag(rv, p);
     }
     this.updateMagic();
+  }
+
+  updateRivalTag(rv, p) {
+    const info = rivalTagInfo(p, this.match.mode);
+    const key = `${info.label}|${info.value}|${info.state}|${info.stateText}`;
+    if (rv.key === key) return;
+    rv.key = key;
+    rv.el.querySelector('.unit').textContent = info.label;
+    rv.el.querySelector('.val').textContent = info.value;
+    rv.el.classList.toggle('out', info.state === 'out');
+    rv.el.classList.toggle('finished', info.state === 'finished');
+    const badge = rv.el.querySelector('.badge');
+    badge.textContent = info.state === 'finished' ? `✓ ${info.stateText}` : info.state === 'out' ? `✕ ${info.stateText}` : '';
+    badge.classList.toggle('hidden', info.state === 'playing');
   }
 
   updateMagic() {

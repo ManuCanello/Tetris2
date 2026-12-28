@@ -144,8 +144,19 @@ input:focus { border-color: var(--blue-light); }
   font-size: 9px; padding: 6px; background: var(--black);
   border: 4px solid var(--grey-dark);
 }
-.rival .tag .h { color: var(--white); }
+.rival .tag .h { color: var(--white); font-weight: 400; white-space: nowrap; }
+.rival .tag .unit { color: var(--grey); }
+.rival .tag .unit:empty { display: none; }
 .rival.out canvas { filter: grayscale(1) brightness(0.5); }
+/* Finished / out badge on each rival tile (S45). */
+.rival .badge {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  padding: 6px 8px; font-size: 9px; white-space: nowrap; background: var(--black);
+  border: 4px solid var(--grey-dark); color: var(--white);
+}
+.rival.finished .badge { border-color: #00a800; color: #58f898; }
+.rival.out .badge { border-color: var(--red); color: var(--orange); }
+.rival.finished { box-shadow: 0 0 0 2px var(--blue-dark), 0 0 0 4px #58f898; }
 
 .hud {
   position: absolute; left: 0; top: 0;
@@ -231,7 +242,17 @@ input:focus { border-color: var(--blue-light); }
   }
   .rival { flex: none; height: 70px; box-shadow: 0 0 0 1px var(--blue-dark), 0 0 0 2px var(--white); }
   .rival .tag { left: 0; right: 0; top: auto; bottom: 0; padding: 1px 2px; border: 0; font-size: 5px; background: rgba(0, 0, 0, 0.7); }
+  .rival .tag { flex-direction: column; gap: 1px; }
   .rival .tag .name { overflow: hidden; white-space: nowrap; text-overflow: clip; }
+  /* Tiny state badge across the top of the tile: check = finished, cross = out (S45). */
+  .rival .badge {
+    left: 0; right: 0; top: 0; transform: none; padding: 1px 2px; border: 0;
+    font-size: 5px; overflow: hidden; text-overflow: clip; text-align: center;
+  }
+  .rival.finished .badge { background: #00a800; color: var(--white); }
+  .rival.out .badge { background: var(--red); color: var(--white); }
+  .rival.finished { box-shadow: 0 0 0 1px var(--blue-dark), 0 0 0 2px #58f898; }
+  .rival.out { opacity: 0.6; }
   .hud { font-size: 8px; }
   /* Mode picker: one card at a time, changed with the arrows (S29). */
   .choice-row:has(.mode-arrow) { flex-wrap: nowrap; align-items: stretch; width: 100%; }
@@ -241,6 +262,13 @@ input:focus { border-color: var(--blue-light); }
     display: block; flex: none; width: 48px; font: inherit; font-size: 18px; font-family: system-ui, sans-serif;
     color: var(--white); background: var(--black); border: 4px solid var(--grey-dark); cursor: pointer;
   }
-  .magic { top: 250px; } /* below the HUD column: no room beside it on phones */
+  /* Magic offer bottom-right, cards stacked vertically (S46): inside the well, so it
+     stays above the button bar and below the rivals column. */
+  .magic {
+    left: auto; top: auto; right: 8px; bottom: 8px; transform: none;
+    align-items: flex-end; z-index: 3; animation: pop-m 0.2s steps(3);
+  }
+  .magic-cards { flex-direction: column; gap: 6px; align-items: stretch; }
   .spell { min-width: 110px; padding: 8px; }
+  @keyframes pop-m { from { transform: scale(0.6); } to { transform: scale(1); } }
 }

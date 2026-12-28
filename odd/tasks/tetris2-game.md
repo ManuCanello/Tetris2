@@ -87,9 +87,9 @@ Out of v1 scope (not requested for the first delivery): Puzzle, Wizard Trials (5
 - [x] T10 (S7, L5) NES-style visual redesign — inline — commit 299c8c1
 - [x] T13 (S16-S18) Remove Auto Build; race: no spawns while above the goal; fix overlapping pieces — inline
 - [x] T15 (S19, L19) README for the GitHub repo (setup, scripts, controls, architecture) — inline — surfaces: README.md
-- [ ] T26 (S31, L59) Narrow-support tipping: upside-down L/J and sideways T must not stay standing — inline after explore — surfaces: client/src/game/board.js, test/core.test.js
-- [ ] T27 (S47) Classic mode (grid Tetris, NES scoring, optional time limit, solo/bots/online) — worker
-- [ ] T16 (S5.6, L11, L19, S39) Bot stability: fewer collapses in long games (planner stability heuristic) — worker — surfaces: client/src/game/bot.js, test/bot.test.js
+- [x] T26 (S31, L59) Narrow-support tipping: upside-down L/J and sideways T must not stay standing — inline after explore — surfaces: client/src/game/board.js, test/core.test.js — commit 28e8729
+- [x] T27 (S47) Classic mode (grid Tetris, NES scoring, optional time limit, solo/bots/online) — worker — commit 86c41b5
+- [x] T16 (S5.6, L11, L19, S39) Bot stability: fewer collapses in long games (planner stability heuristic) — worker — surfaces: client/src/game/bot.js, test/bot.test.js — commit ec35407
 - [x] T17 (S20) Docker image + compose (port 8081, isolated) + GitHub Actions auto-deploy to the VPS via the existing deploy user — parent — surfaces: Dockerfile, .dockerignore, compose.prod.yaml, .github/workflows/**, README.md
 - [x] T18 (S23, S24, S25) Puzzle mode: limit line, score = landed - lost, lost piece raises the terrain 1 block, turn ends when the tower touches the limit, match ends when everyone did, magic = Ivy only, solo/bots/online — worker
 - [x] T19 (S32) Puzzle base scenarios (5 shapes, random per match, same online) — worker — surfaces: client/src/game/board.js, client/src/game/match.js, client/src/render/renderer.js, client/src/i18n.js, client/src/ui/gameScreen.js, test/core.test.js, test/match.test.js
@@ -97,10 +97,10 @@ Out of v1 scope (not requested for the first delivery): Puzzle, Wizard Trials (5
 - [x] T20 (S33) Side contact releases the active piece — inline after T19 (same file board.js)
 - [x] T14 (S19) Push to GitHub ManuCanello/Tetris2 — parent
 - [x] T12 (S11-S15) Softer hitboxes/landing, no lost-block toast, smooth high-res rendering, race 3 s countdown, gesture-only mobile controls — inline
-- [ ] T22 (S42) Sound effects (WebAudio synth, mute toggle) — worker — surfaces: client/src/audio.js, client/src/main.js, client/index.html, client/src/i18n.js, test/audio.test.js, README.md
-- [ ] T23 (S44, S45, S46) Rival tiles show puzzle score + finished state; mobile magic bottom-right vertical — worker — surfaces: client/src/ui/**, client/src/style.css, test/ui.test.js
-- [ ] T24 (S40, S43) Puzzle limit-break animation; rival score travels online — worker — surfaces: client/src/game/match.js, client/src/render/renderer.js, client/src/online.js, shared/protocol.js, server/**, test/match.test.js, test/online.test.js, test/server.test.js
-- [ ] T25 (S41) Ivy skin passes to every piece the ivy touches — worker — surfaces: client/src/game/board.js, test/core.test.js, test/spells.test.js
+- [x] T22 (S42) Sound effects (WebAudio synth, mute toggle) — worker — surfaces: client/src/audio.js, client/src/main.js, client/index.html, client/src/i18n.js, test/audio.test.js, README.md — commit eeb3ae4
+- [x] T23 (S44, S45, S46) Rival tiles show puzzle score + finished state; mobile magic bottom-right vertical — worker — surfaces: client/src/ui/**, client/src/style.css, test/ui.test.js — commit 60129e6
+- [x] T24 (S40, S43) Puzzle limit-break animation; rival score travels online — worker — surfaces: client/src/game/match.js, client/src/render/renderer.js, client/src/online.js, shared/protocol.js, server/**, test/match.test.js, test/online.test.js, test/server.test.js — commit 7355cea
+- [x] T25 (S41) Ivy skin passes to every piece the ivy touches — worker — surfaces: client/src/game/board.js, test/core.test.js, test/spells.test.js — commits 70f9044, 176308e
 - [x] T11 (S9, S10, S5.4) Camera follows tower zoomed out; survival without limit line; mobile tiny translucent rivals top-right — inline
 
 Delivery strategy: ask-on-risk. Forecast > 400 authored lines; slice boundaries are recorded per commit.
@@ -188,3 +188,4 @@ Delivery strategy: ask-on-risk. Forecast > 400 authored lines; slice boundaries 
 - L60 (user, verbatim): "Agrega un modo de juego clasico (es el tetris normal). Gana el que hace mas puntos"
 - L61 (user answers, verbatim): see S47.
 - L62 T26 design (parent, from explorer): per-tick _tipNarrow in Board._tick for placed dynamic pieces without joints; support span from upward-normal manifold points; span <= ~1.0 and |CoM.x - mid| > ~0.15 -> torque toward the CoM side just beating the edge moment, wake body, stop past ~0.6 rad.
+- L63 evidence: T16 normal bots lost (seeds 1-8 x 60 s, with T26 tipping) classic 47->19, valley 53->26, pillars 78->26; holdout seeds 9-16 60->11, 48->11, 63->29; bot frame cost p99 ~25 ms during a search. T27 classic: 13 engine tests, protocol score max raised to 999999 (NES). Full suite 253/255 (2 deploy CRLF artefacts). Not yet checked by a human in the browser: sound, break animation, tipping feel, classic mode.

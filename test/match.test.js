@@ -343,7 +343,8 @@ describe('magic opportunities (S5.5)', () => {
       ],
     });
     const [, b1, b2] = m.players;
-    expect(runUntil(m, () => b1.board.active && b2.board.active &&
+    // Wait for normal-size active pieces too: bots may have cast Large on each other.
+    expect(runUntil(m, () => b1.board.active?.scale === 1 && b2.board.active?.scale === 1 &&
       Math.abs(b1.board.getTowerHeight() - b2.board.getTowerHeight()) > 0.5, 40)).toBe(true);
     const [hi, lo] = b1.board.getTowerHeight() > b2.board.getTowerHeight() ? [b1, b2] : [b2, b1];
     m.grantOffer(m.local, ['undo', 'large']);

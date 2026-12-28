@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { Vec2, Box } from 'planck';
 import { Board, DT } from '../client/src/game/board.js';
 import { planPlacement, Bot } from '../client/src/game/bot.js';
-import { centeredCells, cellsOf } from '../client/src/game/pieces.js';
+import { centeredCells, cellsOf, KINDS } from '../client/src/game/pieces.js';
 
 function spawned(opts) {
   const board = new Board(opts);
@@ -61,6 +61,88 @@ describe('planPlacement', () => {
     expect(plan.x).toBeLessThan(0);
     expect(plan.x).toBeGreaterThanOrEqual(-board.platformWidth / 2 + 1);
   });
+});
+
+// Plays `seconds` of a normal bot on `scenario` for seed; counts lost pieces and
+// the highest tower reached (no Match rules: no terrain raise, no limit).
+function botRun(scenario, seed, seconds = 60) {
+  const board = new Board({ seed, scenario });
+  const bot = new Bot(board, { level: 'normal', rand: () => 0.5 });
+  let lost = 0;
+  let landed = 0;
+  let maxHeight = 0;
+  board.on('lost', () => lost++);
+  board.on('landed', () => landed++);
+  for (let t = 0; t < seconds; t += DT) {
+    bot.update(DT);
+    board.step(DT);
+    maxHeight = Math.max(maxHeight, board.getTowerHeight());
+  }
+  return { lost, landed, maxHeight };
+}
+
+describe('planner stability (T16, S39)', () => {
+  it.each(KINDS)('never drops a %s into the pillars gap on an empty base', (kind) => {
+    const board = spawned({ seed: 3, scenario: 'pillars' });
+    forceKind(board, kind);
+    const bot = new Bot(board, { level: 'hard', rand: () => 0.5 });
+    let lost = 0;
+    let landed = 0;
+    board.on('lost', () => lost++);
+    board.on('landed', () => {
+      landed++;
+      board.frozen = true; // judge this one piece only
+    });
+    for (let t = 0; t < 12 && !landed; t += DT) {
+      bot.update(DT);
+      board.step(DT);
+    }
+    for (let t = 0; t < 3; t += DT) board.step(DT);
+    expect(landed).toBe(1);
+    expect(lost).toBe(0);
+  });
+
+  // Baseline before T16 (with the S31 narrow tipping) on classic, seeds 1-4,
+  // 60 s each: 23 lost pieces; after T16: 6. Physics is chaotic, so the bound
+  // keeps a margin.
+  it('a normal bot on classic loses at most 10 pieces in 4 x 60 s and keeps building', () => {
+    let lost = 0;
+    let heights = 0;
+    for (const seed of [1, 2, 3, 4]) {
+      const r = botRun('classic', seed);
+      lost += r.lost;
+      heights += r.maxHeight;
+    }
+    console.log(`classic: lost=${lost} avgMaxHeight=${(heights / 4).toFixed(2)}`);
+    expect(lost).toBeLessThanOrEqual(10);
+    expect(heights / 4).toBeGreaterThan(10);
+  }, 120000);
+
+  // Puzzle bases (S39): build up to the default Puzzle limit (10 blocks) within
+  // 60 s on seeds 1-8. Baseline before T16 (with S31 tipping): valley lost 13
+  // and missed the limit on seed 3; pillars lost 34 and missed it on seeds 2, 3.
+  // After T16: valley 1, pillars 3, no misses.
+  it.each([
+    ['valley', 4],
+    ['pillars', 10],
+  ])('a normal bot on %s reaches the puzzle limit on 8 seeds losing at most %i pieces', (scenario, maxLost) => {
+    let lost = 0;
+    const missed = [];
+    for (let seed = 1; seed <= 8; seed++) {
+      const board = new Board({ seed, scenario });
+      const bot = new Bot(board, { level: 'normal', rand: () => 0.5 });
+      board.on('lost', () => lost++);
+      let t = 0;
+      for (; t < 60 && board.getTowerHeight() < 10; t += DT) {
+        bot.update(DT);
+        board.step(DT);
+      }
+      if (board.getTowerHeight() < 10) missed.push(seed);
+    }
+    console.log(`${scenario}: lost=${lost} missed=[${missed}]`);
+    expect(missed).toEqual([]);
+    expect(lost).toBeLessThanOrEqual(maxLost);
+  }, 120000);
 });
 
 describe('Bot', () => {

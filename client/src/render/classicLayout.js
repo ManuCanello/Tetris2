@@ -7,8 +7,10 @@
 // half: HUD column; right half: next piece, mobile rivals column). The area
 // giving the bigger cell wins, so landscape (desktop) wells sit between the HUD
 // and the next piece at full height and portrait (mobile) wells below the HUD.
-// The frame around the well is half a cell thick on each side.
-export function classicWellLayout({ width, height, cols = 10, rows = 20, obstacles = [], margin = 4 }) {
+// The frame around the well is half a cell thick on each side. bottomGap keeps
+// free space under the well frame at the bottom edge (L76).
+export function classicWellLayout({ width, height: fullHeight, cols = 10, rows = 20, obstacles = [], margin = 4, bottomGap = 0 }) {
+  const height = fullHeight - bottomGap;
   const obs = obstacles.filter((o) => o && o.right > o.left && o.bottom > o.top);
   const areas = [0, ...obs.map((o) => o.bottom)].filter((top) => top < height).map((top) => {
     let left = 0;

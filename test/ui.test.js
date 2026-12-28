@@ -146,7 +146,7 @@ describe('classic ghost piece is all white (S62)', () => {
   };
   const geom = { x0: 10, c: 30, cols: 10, rows: 20, rowY: (row) => (19 - row) * 30 };
 
-  it('fills every ghost cell with translucent white and draws no outline, for any piece kind (S62, L75)', async () => {
+  it('fills every ghost cell with translucent white and outlines it in the same white, for any piece kind (S62, L76)', async () => {
     const { BoardView } = await import('../client/src/render/renderer.js');
     for (const kind of ['I', 'O', 'T', 'S', 'Z', 'J', 'L']) {
       const { ctx, ops } = fakeCtx();
@@ -156,8 +156,9 @@ describe('classic ghost piece is all white (S62)', () => {
       const fills = ops.filter((o) => o.op === 'fill');
       const strokes = ops.filter((o) => o.op === 'stroke');
       expect(fills).toHaveLength(4);
-      expect(strokes).toHaveLength(0); // no border on the ghost (L75)
-      for (const o of fills) expect(o.style.toLowerCase()).toBe('#fcfcfc');
+      expect(strokes).toHaveLength(4); // border in the same colour as the fill (L76)
+      for (const o of [...fills, ...strokes]) expect(o.style.toLowerCase()).toBe('#fcfcfc');
+      for (const o of strokes) expect(o.alpha).toBe(fills[0].alpha);
       // Moderate fill alpha: the ghost stays distinguishable from landed pieces.
       for (const o of fills) { expect(o.alpha).toBeGreaterThanOrEqual(0.2); expect(o.alpha).toBeLessThanOrEqual(0.6); }
       // Cells land where the grid says (column 3, bottom row).
@@ -193,5 +194,15 @@ describe('rivalTagInfo survival lives (S54)', () => {
       expect(rivalTagInfo(rival({ lives: null, maxLives: null }), mode).lives).toBeNull();
     }
     expect(rivalTagInfo(rival(), 'survival').lives).toBeNull();
+  });
+});
+
+describe('classic well bottom space (L76)', () => {
+  it('leaves at least the requested gap between the well frame and the bottom edge', async () => {
+    const { classicWellLayout } = await import('../client/src/render/classicLayout.js');
+    for (const [width, height] of [[1256, 776], [374, 748], [546, 497]]) {
+      const L = classicWellLayout({ width, height, bottomGap: 16 });
+      expect(L.y + L.h + L.frame).toBeLessThanOrEqual(height - 16);
+    }
   });
 });

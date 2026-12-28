@@ -1,14 +1,24 @@
-# Production stack on the VPS (/opt/tetris2). Isolated on purpose: its own
-# project name and network, no shared reverse proxy; the game is published
-# directly on host port 8081 (80/443 belong to another project's Caddy).
+# Production stack on the VPS (/opt/tetris2), compose project "tetris2".
+# HTTPS: https://tetris2.manuelcanello.dev is served by the Caddy of the
+# origen2306 project (it owns ports 80/443 for every site on this server; its
+# Caddyfile is /opt/origen2306/deploy/Caddyfile). That Caddy reaches the game as
+# `tetris2:3000` over the origen2306_default network, like KneOS does.
+# The service is NOT named `app` on purpose: on that shared network `app` is
+# origen2306's own app, and a duplicate name would split its traffic.
+# Port 8081 stays published for the deploy workflow's health check.
 # IMAGEN is set by the deploy workflow (see .github/workflows/deploy.yml).
 name: tetris2
 
 services:
-  app:
+  tetris2:
     image: ${IMAGEN:?IMAGEN must be set to the image to run}
     restart: unless-stopped
     environment:
       PORT: "3000"
     ports:
       - "8081:3000"
+    networks: [default, origen2306_default]
+
+networks:
+  origen2306_default:
+    external: true

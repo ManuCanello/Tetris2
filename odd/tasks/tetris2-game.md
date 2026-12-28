@@ -77,6 +77,10 @@ Stack decided with the user: vanilla JS front built by Vite, Node + `ws` server,
 - S54 (L67): "en el survival debe mostrar las vidas." — parent interpretation: in Survival each rival tile shows that rival's lives (hearts), desktop and mobile.
 - S55 (L67): "en el modo clasico, debes hacer una animacion como en el tetris de nes, cuando se eliminan las lineas." — NES line clear: cleared rows erase from the centre outwards column pair by column pair, and a 4-line clear (Tetris) flashes the screen.
 - S56 (L67): "Agrega la vista fantasma en el modo clasico." — classic shows a ghost piece where the active piece would land.
+- S57 (L69): "Mobile: En el menu, se desborda la II." — the pause button (II) in the in-game HUD overflows its box on mobile.
+- S58 (L69): "y tambien se desborda el texto en la vista del rival." — mobile rival tile text must fit inside the tile.
+- S59 (L69): "Acomodar texto de las estadisticas para que se vean mas grande mobile." — mobile HUD stats (height, time, lives, pieces, points, lines, level) larger and well laid out.
+- S60 (L69): "Lo de la L y la t que forzaba que se caiga, quitalo, dejalo como antes." — remove T26 narrow-support tipping; back to real physics (L43). S31 as changed by L59 is withdrawn.
 - S8: UI language — user answer "Ambos (i18n)" (Spanish and English with selector).
 
 Out of v1 scope (not requested for the first delivery): Puzzle, Wizard Trials (50), tournaments, cosmetics/DLC, same-device local multiplayer.
@@ -100,6 +104,7 @@ Out of v1 scope (not requested for the first delivery): Puzzle, Wizard Trials (5
 - [x] T27 (S47) Classic mode (grid Tetris, NES scoring, optional time limit, solo/bots/online) — worker — commit 86c41b5
 - [x] T28 (S48-S51) Solo full-screen desktop, bigger classic well, line-clear animation, magic cards off the playfield — worker — commit 3eced4a
 - [x] T29 (S52-S56) Mobile magic top stacked, bigger mobile rival data, survival rival lives, NES line clear, classic ghost piece — worker — commit cf8510f
+- [ ] T30 (S57-S60) Mobile HUD/rival text overflow and bigger stats; remove T26 tipping (board + bot lookahead) — worker
 - [x] T16 (S5.6, L11, L19, S39) Bot stability: fewer collapses in long games (planner stability heuristic) — worker — surfaces: client/src/game/bot.js, test/bot.test.js — commit ec35407
 - [x] T17 (S20) Docker image + compose (port 8081, isolated) + GitHub Actions auto-deploy to the VPS via the existing deploy user — parent — surfaces: Dockerfile, .dockerignore, compose.prod.yaml, .github/workflows/**, README.md
 - [x] T18 (S23, S24, S25) Puzzle mode: limit line, score = landed - lost, lost piece raises the terrain 1 block, turn ends when the tower touches the limit, match ends when everyone did, magic = Ivy only, solo/bots/online — worker
@@ -205,3 +210,5 @@ Delivery strategy: ask-on-risk. Forecast > 400 authored lines; slice boundaries 
 - L66 (user, verbatim): "en desktop deja como estaban antes las magias." — desktop magic offer back at the top of the well (S26); touch screens keep the button-bar placement (S46/S51). Browser check: #magic in main-wrap at the top centre.
 - L67 (user, verbatim): "la magia en mobile tambien agregalas arriba, una debajo de la otra. En mobile, la vista del rival debe ser un poco mas grande los datos. en el survival debe mostrar las vidas. en el modo clasico, debes hacer una animacion como en el tetris de nes, cuando se eliminan las lineas. Agrega la vista fantasma en el modo clasico."
 - L68 evidence T29: 8 new tests, suite 271/273 (2 deploy CRLF); headless rects at 390x844 and 1280x800: mobile magic top centre stacked clear of HUD/next/rivals; rival tags 7 px with hearts in survival; NES centre-out erase + Tetris flash; ghost drawn. Lock-to-spawn after a clear now 0.433 s (was 0.25).
+- L69 (user, verbatim): "Mobile: En el menu, se desborda la II. y tambien se desborda el texto en la vista del rival. Acomodar texto de las estadisticas para que se vean mas grande mobile. Lo de la L y la t que forzaba que se caiga, quitalo, dejalo como antes. Que paso con el zoom? antes no hacia un zoom a medida que se juagaba?"
+- L70 (parent, zoom question): git history shows the physics camera never zoomed progressively: zoom is fixed by canvas size (blocksWide = max(minWide 20, minTall 28 * cw/ch)) and the camera only scrolls up with the tower (S9, 2a83398). T28 solo full screen on desktop made the canvas ~1256x776, so the view shows ~45 blocks wide instead of ~25: pieces look much smaller (perceived zoom-out). Asked the user.

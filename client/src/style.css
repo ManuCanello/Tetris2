@@ -300,6 +300,18 @@ input:focus { border-color: var(--blue-light); }
   .rival.out .badge { background: var(--red); color: var(--white); }
   .rival.finished { box-shadow: 0 0 0 1px var(--blue-dark), 0 0 0 2px #58f898; }
   .rival.out { opacity: 0.6; }
+  /* Tap a rival tile to open its board big over the well; tap it to close. */
+  .rival { pointer-events: auto; cursor: pointer; }
+  .rivals.has-zoom { opacity: 1; z-index: 6; }
+  .rivals.has-zoom .rival:not(.zoomed) { visibility: hidden; }
+  .rival.zoomed {
+    position: fixed; z-index: 6; top: 12vh; bottom: 12vh; left: 10vw; right: 10vw; height: auto;
+    box-shadow: 0 0 0 2px var(--blue-dark), 0 0 0 4px var(--white), 0 0 0 100vmax rgba(0, 0, 0, 0.6);
+  }
+  .rival.zoomed .tag { font-size: 12px; padding: 6px 8px; }
+  .rival.zoomed .tag .unit { font-size: 9px; }
+  .rival.zoomed .tag .lives { font-size: 14px; }
+  .rival.zoomed .badge { font-size: 10px; padding: 4px 6px; }
   /* Pause button (S57): a thinner inner ring and a glyph sized to sit centred
      inside it (12 px "II" filled the whole 24 px box and ran over the ring). */
   .hud .icon-btn {

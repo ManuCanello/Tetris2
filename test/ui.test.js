@@ -233,3 +233,12 @@ describe('rival render throttle', () => {
     expect(rivalRenderDt({}, 1, 0, 0.01)).toBe(0.01);
   });
 });
+
+describe('zoomedRivalAfterTap (mobile rival zoom)', () => {
+  it('opens a tapped rival big, closes it on a second tap, switches to another', async () => {
+    const { zoomedRivalAfterTap } = await import('../client/src/ui/layout.js');
+    expect(zoomedRivalAfterTap(null, 'b')).toBe('b');
+    expect(zoomedRivalAfterTap('b', 'b')).toBe(null);
+    expect(zoomedRivalAfterTap('b', 'c')).toBe('c');
+  });
+});

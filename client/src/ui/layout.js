@@ -25,3 +25,10 @@ export function rivalRenderDt(view, frameNo, index, dt) {
 export function magicSlot() {
   return 'well';
 }
+
+// Mobile rival zoom: tapping a rival tile opens it big over the well; tapping
+// the open one closes it, tapping another switches to it. Returns the rival id
+// to show big, or null for none.
+export function zoomedRivalAfterTap(current, tapped) {
+  return current === tapped ? null : tapped;
+}

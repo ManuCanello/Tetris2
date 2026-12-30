@@ -4,7 +4,7 @@ import { Input } from '../input.js';
 import { t } from '../i18n.js';
 import { isDark } from '../game/spells.js';
 import { rivalTagInfo } from './rivalTag.js';
-import { isSoloLayout, magicSlot, rivalRenderDt } from './layout.js';
+import { isSoloLayout, magicSlot, rivalRenderDt, zoomedRivalAfterTap } from './layout.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -94,6 +94,8 @@ export class GameScreen {
   buildRivals() {
     const box = $('rivals');
     box.innerHTML = '';
+    box.classList.remove('has-zoom');
+    this.zoomedRival = null;
     this.rivalViews.clear();
     for (const p of this.match.players) {
       if (p === this.match.local) continue;
@@ -105,9 +107,18 @@ export class GameScreen {
         `<b class="h"><span class="unit"></span> <span class="val"></span></b><span class="lives"></span></div>` +
         `<div class="badge hidden"></div>`;
       el.querySelector('.name').textContent = p.name;
+      // Mobile: tap a rival to see its board big; tap again to close (CSS only
+      // enlarges it on small/portrait screens).
+      el.addEventListener('click', () => this.toggleRivalZoom(p.id));
       box.appendChild(el);
       this.rivalViews.set(p.id, { el, view: new BoardView(el.querySelector('canvas'), RIVAL_VIEW) });
     }
+  }
+
+  toggleRivalZoom(id) {
+    this.zoomedRival = zoomedRivalAfterTap(this.zoomedRival, id);
+    for (const [rid, rv] of this.rivalViews) rv.el.classList.toggle('zoomed', rid === this.zoomedRival);
+    $('rivals').classList.toggle('has-zoom', this.zoomedRival != null);
   }
 
   // Magic cards sit at the top of the well on every screen (S26, L66, S52);
